@@ -109,11 +109,14 @@ Plusieurs outils de la même famille peuvent travailler dans un même document G
 - **Une seule table `Personnes`** par document. Colonne commune : `Nom`. Colonnes facultatives reconnues par tous : `Email` et `Structure` (référence à `Structures`). Un outil lit cette table si elle existe et la crée seulement si elle manque. Il n'y ajoute que ses propres colonnes.
 - **Une seule table `Structures`** pour les équipes, services ou établissements : `Nom`, `Sigle`, `Type`, `Parent` (structure de rattachement).
 - **Aucun outil ne supprime ni ne renomme** une table ou une colonne qu'il n'a pas créée.
+- **Seul ou relié** : chaque outil fonctionne seul. Quand les tables d'un autre outil sont présentes dans le document, il propose des liens facultatifs (colonnes `…_fiche` calculées par Grist, passerelles d'un outil à l'autre) ; rien n'est ajouté sans un clic d'un propriétaire, et retirer un lien ne perd aucune donnée.
 - **Les autres tables portent des noms propres à chaque outil**, pour éviter les collisions (par exemple `Actions` pour grist-projet, `Actions_reunion` pour grist-reunion). Les réglages sont rangés dans la description d'une colonne technique propre à l'outil (`Config_…`).
 - **Identifier la personne connectée** : un widget ne connaît pas l'adresse de la personne connectée. Les colonnes « créé par » utilisent une formule `user.Email` calculée à la création. Seul un outil qui doit relier la personne connectée à sa fiche crée la table `Comptes`.
 - **Une seule table `Reunions`**, celle de cet outil. Un outil de suivi de projets s'y branche avec deux colonnes facultatives : `Projet` (référence à `Projets`) et `Notes`. Si elles existent, le formulaire d'une réunion propose « Projet lié » et « Notes », et le compte rendu indique le projet.
 
 Ce que fait cet outil : Il ne crée pas de table de personnes. Si `Personnes` existe, ses noms sont proposés dans les champs Animation, Secrétariat, Participants, Qui présente ? et Responsable.
+
+**Passerelles** (facultatives, visibles seulement si l'autre outil est dans le document) : une action décidée dans une réunion rattachée à un projet se reporte d'un clic dans le plan d'action de ce projet (grist-projet, table `Actions`) ; l'action de réunion garde le lien (colonne `Action_projet`, ajoutée au premier report) et affiche l'état suivi dans le projet. Les signalements escaladés et non résolus du management visuel (table `Signalements`) peuvent être proposés à l'ordre du jour. Les colonnes de lien comprennent aussi `Participants_fiches` et `Excuses_fiches` (liste des fiches de l'annuaire).
 
 **Réglages › Données** montre, pour ce document : les tables partagées et les outils qui s'en servent ; l'état des règles d'accès ; les colonnes de lien. Rien n'est modifié sans un clic d'un propriétaire.
 

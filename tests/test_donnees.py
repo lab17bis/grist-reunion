@@ -42,12 +42,13 @@ with sync_playwright() as p:
     x = f.locator('body').inner_text()
     verifier('données : tables partagées listées', 'Tables partagées avec d' in x and 'Actions_reunion' in x)
     verifier('données : état des règles affiché', 'Points' in x and 'Règles d' in x)
-    verifier('données : 5 liens à ajouter', f.get_by_role('button', name='Ajouter les colonnes de lien (5)').count() == 1)
-    f.get_by_role('button', name='Ajouter les colonnes de lien (5)').click()
+    verifier('données : 7 liens à ajouter', f.get_by_role('button', name='Ajouter les colonnes de lien (7)').count() == 1)
+    f.get_by_role('button', name='Ajouter les colonnes de lien (7)').click()
     pg.wait_for_timeout(1500)
     d = pg.evaluate('window.MOCK')['tables']
     cols = [('Points', 'Porteur_fiche'), ('Actions_reunion', 'Responsable_fiche'), ('Reunions', 'Animation_fiche'), ('Reunions', 'Secretariat_fiche')]
     verifier('liens : colonnes Personnes calculées', all(d[t]['colonnes'].get(c, {}).get('isFormula') and d[t]['colonnes'][c]['type'] == 'Ref:Personnes' for t, c in cols))
+    verifier('liens : participants et excusés en liste de fiches', all(d['Reunions']['colonnes'].get(c, {}).get('type') == 'RefList:Personnes' and d['Reunions']['colonnes'][c].get('isFormula') for c in ('Participants_fiches', 'Excuses_fiches')))
     verifier('liens : texte d\'origine gardé', 'Responsable' in d['Actions_reunion']['colonnes'] and 'Porteur' in d['Points']['colonnes'])
     pj = d['Actions_reunion']['colonnes'].get('Projet', {})
     verifier('liens : Actions_reunion.Projet reprend le projet de la réunion', pj.get('formula') == '$Reunion.Projet' and pj.get('type') == 'Ref:Projets')

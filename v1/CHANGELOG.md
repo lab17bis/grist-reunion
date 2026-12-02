@@ -3,6 +3,12 @@
 Les adresses `/v1/` ne changent pas : chaque version ajoute ou corrige, sans retirer ce qui existe.
 
 
+## 2026-12-02 (passerelles entre outils)
+- Passerelle vers grist-projet : une action décidée dans une réunion rattachée à un projet se reporte dans le plan d'action du projet (bouton « Reporter au plan d'action du projet », colonne `Action_projet` ajoutée au premier report) ; l'action affiche ensuite l'état suivi dans le projet.
+- Passerelle depuis grist-management : les signalements escaladés et non résolus peuvent être proposés à l'ordre du jour (colonne latérale de l'ordre du jour).
+- Colonnes de lien supplémentaires : `Reunions.Participants_fiches` et `Reunions.Excuses_fiches` (liste des fiches de l'annuaire).
+- Rien ne change sans grist-projet ni grist-management dans le document.
+
 ## 2026-11-28 (ordre du jour participatif)
 - Date limite des propositions de points (facultative, dans les informations de chaque réunion). Après la date, le formulaire « Proposer un point » est replié et Grist refuse les nouveaux points, sauf ceux de la personne qui anime. Le dernier point reçu est noté (`Cloture_points`) : un point antidaté est refusé aussi.
 - Propositions sans compte Grist : table `Propositions_publiques` pour un questionnaire public, affichage à part (« Reçues par formulaire »), boutons Reprendre et Écarter, bouton « Copier le lien de proposition » (lien du questionnaire dans *Publication*). Alerte si un formulaire Grist est publié sur `Points`, qui laisserait n'importe qui inscrire un point à l'ordre du jour.

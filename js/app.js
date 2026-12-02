@@ -157,10 +157,15 @@
     var personnes = grist.docApi.fetchTable('Personnes').then(function (c) { data.Personnes = lignesDepuisColonnes(c); }).catch(function () { data.Personnes = []; });
     // Table Projets de l'outil de suivi de projets (facultative) : proposée pour rattacher une réunion à un projet.
     var projets = grist.docApi.fetchTable('Projets').then(function (c) { data.Projets = lignesDepuisColonnes(c); }).catch(function () { data.Projets = []; });
+    // Signalements du management visuel (table Signalements de grist-management, facultative) : un signalement escaladé
+    // peut être proposé à l'ordre du jour.
+    var signalements = grist.docApi.fetchTable('Signalements').then(function (c) { data.Signalements = lignesDepuisColonnes(c); }).catch(function () { data.Signalements = []; });
+    // Plan d'action des projets (table Actions de grist-projet, facultative) : une action de réunion peut y être reportée.
+    var actionsProjet = grist.docApi.fetchTable('Actions').then(function (c) { data.Actions = lignesDepuisColonnes(c); }).catch(function () { data.Actions = []; });
     // Propositions reçues par formulaire public (facultatives) et sections Grist (formulaire publié sur Points ?).
     var publics = grist.docApi.fetchTable(T_PUBLICS).then(function (c) { data[T_PUBLICS] = lignesDepuisColonnes(c); }).catch(function () { data[T_PUBLICS] = []; });
     var sections = grist.docApi.fetchTable('_grist_Views_section').then(function (v) { meta.sections = lignesDepuisColonnes(v); }).catch(function () { meta.sections = null; });
-    return Promise.all([config, personnes, projets, publics, sections].concat(TABLES.map(function (t) {
+    return Promise.all([config, personnes, projets, actionsProjet, signalements, publics, sections].concat(TABLES.map(function (t) {
       return grist.docApi.fetchTable(t).then(function (c) { data[t] = lignesDepuisColonnes(c); }).catch(function () { data[t] = []; });
     })));
   }
@@ -205,7 +210,7 @@
   }
   function indexer() {
     idx = {};
-    TABLES.concat([T_PUBLICS]).forEach(function (t) { idx[t] = {}; (data[t] || []).forEach(function (l) { idx[t][l.id] = l; }); });
+    TABLES.concat([T_PUBLICS, 'Actions', 'Signalements']).forEach(function (t) { idx[t] = {}; (data[t] || []).forEach(function (l) { idx[t][l.id] = l; }); });
   }
 
   function pointsDe(rid, statut) {
@@ -421,6 +426,74 @@
     var x = r && r.Projet ? (data.Projets || []).filter(function (y) { return y.id === num(r.Projet); })[0] : null;
     return x ? String(x.Titre || '').trim() : '';
   }
+  // Passerelle vers grist-projet : une action décidée dans une réunion rattachée à un projet peut être reportée dans le
+  // plan d'action de ce projet (table Actions). L'action de réunion garde un lien (colonne Action_projet, ajoutée au premier
+  // report) et affiche ensuite l'état suivi dans le projet. Sans grist-projet dans le document, rien n'apparaît.
+  function passerelleProjet() { return !DEMO && aColonne('Reunions', 'Projet') && aColonne('Actions', 'Intitule') && aColonne('Actions', 'Projet'); }
+  function actionProjetDe(a) { return a && a.Action_projet ? (idx.Actions || {})[num(a.Action_projet)] || null : null; }
+  function celluleReport(a) {
+    if (!passerelleProjet()) return '';
+    var r = idx.Reunions[num(a.Reunion)], ap = actionProjetDe(a);
+    if (ap) return '<br><span class="fr-badge fr-badge--sm fr-badge--info fr-badge--no-icon">Au plan d\'action du projet : ' + esc(ap.Etat || 'à faire') + '</span>';
+    if (!r || !num(r.Projet)) return '';
+    return '<br><button type="button" class="fr-btn fr-btn--sm fr-btn--tertiary-no-outline fr-icon-arrow-right-line fr-btn--icon-left" data-reporter-action="' + a.id + '">Reporter au plan d\'action du projet</button>';
+  }
+  function choixColonne(table, col) {
+    var t = meta.tables.filter(function (x) { return x.tableId === table; })[0];
+    var c = t && meta.colonnes.filter(function (x) { return x.parentId === t.id && x.colId === col; })[0];
+    try { return (JSON.parse((c && c.widgetOptions) || '{}').choices) || []; } catch (e) { return []; }
+  }
+  function personneUnique(nom) {
+    nom = String(nom || '').trim().toLowerCase();
+    var l = nom ? (data.Personnes || []).filter(function (p) { return String(p.Nom || '').trim().toLowerCase() === nom; }) : [];
+    return l.length === 1 ? l[0] : null;
+  }
+  function reporterAction(aid) {
+    var a = idx[T_ACTIONS][aid], r = a && idx.Reunions[num(a.Reunion)];
+    if (!a || !r || !num(r.Projet) || actionProjetDe(a)) return;
+    var champs = { Intitule: String(a.Intitule || '').trim(), Projet: num(r.Projet) };
+    if (aColonne('Actions', 'Fin') && a.Echeance) champs.Fin = a.Echeance;
+    if (aColonne('Actions', 'Etat')) champs.Etat = choixColonne('Actions', 'Etat')[0] || 'À faire';
+    if (aColonne('Actions', 'Type')) champs.Type = 'Action';
+    if (aColonne('Actions', 'Notes')) champs.Notes = 'Décidée en réunion : ' + String(r.Titre || '').trim() + (r.Date ? ' (' + dateTexte(r.Date) + ')' : '') + '.';
+    var p = personneUnique(a.Responsable);
+    if (p && aColonne('Actions', 'Responsable')) champs.Responsable = p.id;
+    var avant = aColonne(T_ACTIONS, 'Action_projet') ? Promise.resolve() :
+      grist.docApi.applyUserActions([['AddColumn', T_ACTIONS, 'Action_projet', { type: 'Ref:Actions', label: 'Action_projet' }]]).then(function () { return afficherIntitule(); });
+    avant.then(function () { return grist.docApi.applyUserActions([['AddRecord', 'Actions', null, champs]]); }).then(function (res) {
+      var nid = res && res.retValues ? res.retValues[res.retValues.length - 1] : null;
+      return executer([['UpdateRecord', T_ACTIONS, aid, { Action_projet: nid }]], 'Action reportée dans le plan d\'action du projet' + (p ? '' : a.Responsable ? ' (responsable à choisir dans le projet : le nom ne correspond pas à une seule fiche de l\'annuaire)' : '') + '.');
+    }).catch(function (err) { refus(err, 'Le plan d\'action du projet n\'accepte que les personnes qui y contribuent.'); });
+  }
+  // Passerelle depuis grist-management : signalements escaladés au-delà du premier niveau et pas encore résolus,
+  // qui ne sont pas déjà un point de cette réunion. Sans la table Signalements, rien n'apparaît.
+  function signalementsEscalades(r) {
+    if (DEMO || !aColonne('Signalements', 'Titre') || !aColonne('Signalements', 'Escalade')) return [];
+    var niveaux = choixColonne('Signalements', 'Escalade'), statuts = choixColonne('Signalements', 'Statut');
+    var fini = statuts.length ? statuts[statuts.length - 1] : 'Résolu';
+    var titres = pointsDe(r.id).map(function (p) { return String(p.Titre || '').trim().toLowerCase(); });
+    return (data.Signalements || []).filter(function (x) {
+      return x.Escalade && x.Escalade !== niveaux[0] && x.Statut !== fini &&
+        titres.indexOf(('Signalement : ' + String(x.Titre || '').trim()).toLowerCase()) < 0;
+    }).sort(function (a, b) { return (b.Signale_le || 0) - (a.Signale_le || 0); }).slice(0, 10);
+  }
+  function proposerSignalement(sid, rid) {
+    var x = idx.Signalements[sid];
+    if (!x) return;
+    var champs = { Reunion: rid, Titre: 'Signalement : ' + String(x.Titre || '').trim(), Description: [x.Description, x.Gravite ? 'Gravité : ' + x.Gravite : '', 'Escaladé à : ' + x.Escalade].filter(Boolean).join('\n'),
+      Type: L.typesPoint[0], Duree: DUREE_DEFAUT, Porteur: String(x.Responsable || '').trim(), Statut: 'Proposé' };
+    if (aColonne('Points', 'Origine')) champs.Origine = 'Signalement escaladé';
+    executer([['AddRecord', 'Points', null, champs]], 'Signalement proposé à l\'ordre du jour.');
+  }
+  // La colonne Action_projet affiche l'intitulé de l'action plutôt que son numéro.
+  function afficherIntitule() {
+    return Promise.all([grist.docApi.fetchTable('_grist_Tables'), grist.docApi.fetchTable('_grist_Tables_column')]).then(function (m) {
+      meta.tables = lignesDepuisColonnes(m[0]); meta.colonnes = lignesDepuisColonnes(m[1]);
+      var col = function (t, c) { var tb = meta.tables.filter(function (x) { return x.tableId === t; })[0]; return tb && meta.colonnes.filter(function (x) { return x.parentId === tb.id && x.colId === c; })[0]; };
+      var c = col(T_ACTIONS, 'Action_projet'), v = col('Actions', 'Intitule');
+      return c && v ? grist.docApi.applyUserActions([['ModifyColumn', T_ACTIONS, 'Action_projet', { visibleCol: v.id }], ['SetDisplayFormula', T_ACTIONS, null, c.id, '$Action_projet.Intitule']]) : null;
+    }).catch(function () { return null; });
+  }
   function champProjetLie(p, b, a) {
     var projets = aColonne('Reunions', 'Projet') ? (data.Projets || []).filter(function (x) { return String(x.Titre || '').trim(); }) : [];
     if (!projets.length) return '';
@@ -547,6 +620,16 @@
           '<li><button type="button" class="fr-btn fr-btn--tertiary" data-publique="' + x.id + '" data-valeur="Écartée">Écarter</button></li></ul></div>';
       });
     }
+    var sigs = signalementsEscalades(r);
+    if (sigs.length) {
+      h += '<h3 class="fr-h6 fr-mt-2w">Signalements escaladés <span class="rn-compte">(' + sigs.length + ')</span></h3>' +
+        '<p class="fr-text--xs">Remontés par le management visuel et pas encore résolus.</p>';
+      sigs.forEach(function (x) {
+        h += '<div class="rn-proposition"><p class="rn-point__titre">' + esc(x.Titre) + '</p>' +
+          '<p class="rn-point__meta">Escaladé à : ' + esc(x.Escalade) + (x.Gravite ? ' · ' + esc(x.Gravite) : '') + (x.Equipe ? ' · ' + esc(x.Equipe) : '') + '</p>' +
+          '<ul class="fr-btns-group fr-btns-group--inline fr-btns-group--sm"><li><button type="button" class="fr-btn fr-btn--secondary" data-signalement-point="' + x.id + '" data-reunion="' + r.id + '">Proposer à l\'ordre du jour</button></li></ul></div>';
+      });
+    }
     var b = brouillon('point-' + r.id);
     var a = 'data-brouillon="point-' + r.id + '"';
     if (!ouvert) h += '<h2 class="fr-h5 fr-mt-3w">Proposer un point</h2><p class="fr-text--sm">La date limite est passée : seule la personne qui anime ajoute encore des points.</p>' +
@@ -624,7 +707,7 @@
       acts.map(function (a) {
         var retard = a.Echeance && a.Echeance < auj && actionOuverte(a);
         var r = idx.Reunions[num(a.Reunion)];
-        return '<tr><td>' + esc(a.Intitule) + '</td><td>' + esc(a.Responsable) + '</td><td>' + esc(dateTexte(a.Echeance)) + (retard ? ' ' + badge('En retard', 'error') : '') + '</td>' +
+        return '<tr><td>' + esc(a.Intitule) + celluleReport(a) + '</td><td>' + esc(a.Responsable) + '</td><td>' + esc(dateTexte(a.Echeance)) + (retard ? ' ' + badge('En retard', 'error') : '') + '</td>' +
           '<td><label class="fr-sr-only" for="ea-' + a.id + '">État de « ' + esc(a.Intitule) + ' »</label><select class="fr-select fr-select--sm rn-select-etat" id="ea-' + a.id + '" data-etat-action="' + a.id + '">' +
           L.etatsAction.map(function (e) { return '<option' + ((a.Etat || L.etatsAction[0]) === e ? ' selected' : '') + '>' + esc(e) + '</option>'; }).join('') + '</select></td>' +
           (avecOrigine ? '<td>' + (r ? '<a href="#/reunion/' + r.id + '/cr">' + esc(r.Titre) + '</a> <span class="rn-meta">' + esc(dateTexte(r.Date)) + '</span>' : '') + '</td>' : '') + '</tr>';
@@ -896,7 +979,9 @@
   var PARTAGE = [['Reunions', 'suivi de projets (rendez-vous d\'un projet, colonne Projet)', 'réunions'],
     [T_ACTIONS, 'management visuel (lit les actions, change leur état)', 'actions décidées en réunion'],
     ['Personnes', 'annuaire (outil de référence), suivi de projets', 'noms proposés à la saisie, en lecture seule'],
-    ['Projets', 'suivi de projets (outil de référence)', 'rattacher une réunion à un projet, en lecture seule']];
+    ['Projets', 'suivi de projets (outil de référence)', 'rattacher une réunion à un projet, en lecture seule'],
+    ['Actions', 'suivi de projets (outil de référence)', 'facultative : une action décidée dans une réunion rattachée à un projet peut être reportée dans son plan d\'action (colonne Action_projet ajoutée au premier report)'],
+    ['Signalements', 'management visuel (outil de référence)', 'facultative, en lecture seule : un signalement escaladé peut être proposé à l\'ordre du jour']];
   // Pas de restriction de suppression des réunions : le suivi de projets crée et supprime aussi des lignes de Reunions (rendez-vous).
   var REGLES_ACCES = [{ table: 'Points', cols: 'Propose_par,Propose_le', formule: 'user.Access != OWNER', droits: '-U',
     memo: 'L’auteur et la date d’une proposition de point ne se modifient pas.', effet: 'l\'auteur et la date d\'une proposition ne se modifient pas (traçabilité de l\'ordre du jour)' }];
@@ -940,6 +1025,8 @@
     window.DonneesLab ? DonneesLab.lienPersonne(T_ACTIONS, 'Responsable', 'relie la personne responsable de l\'action à sa fiche') : null,
     window.DonneesLab ? DonneesLab.lienPersonne('Reunions', 'Animation', 'relie la personne qui anime à sa fiche') : null,
     window.DonneesLab ? DonneesLab.lienPersonne('Reunions', 'Secretariat', 'relie le secrétariat de séance à sa fiche') : null,
+    window.DonneesLab && DonneesLab.lienListePersonnes ? DonneesLab.lienListePersonnes('Reunions', 'Participants', 'relie chaque participant à sa fiche (liste de noms séparés par une virgule ou un retour à la ligne)') : null,
+    window.DonneesLab && DonneesLab.lienListePersonnes ? DonneesLab.lienListePersonnes('Reunions', 'Excuses', 'relie chaque personne excusée à sa fiche') : null,
     { table: T_ACTIONS, col: 'Projet', type: 'Ref:Projets', cible: 'Projets', affichage: 'Titre', source: 'Reunion', requis: [['Reunions', 'Projet']],
       formule: '$Reunion.Projet', effet: 'reprend le projet de la réunion : l\'action se rattache au même projet' },
     { table: 'Reunions', col: 'Animation_email', type: 'Text', cible: 'Personnes', source: 'Animation', requis: [['Personnes', 'Email']],
@@ -1345,6 +1432,8 @@
       executer([['RemoveRecord', s[0], num(s[1])]], 'Supprimé.');
       return;
     }
+    if (el.hasAttribute('data-signalement-point')) { el.disabled = true; proposerSignalement(num(el.getAttribute('data-signalement-point')), num(el.getAttribute('data-reunion'))); return; }
+    if (el.hasAttribute('data-reporter-action')) { el.disabled = true; reporterAction(num(el.getAttribute('data-reporter-action'))); return; }
     if (el.hasAttribute('data-diffuser')) {
       var statuts = L.statutsReunion;
       executer([['UpdateRecord', 'Reunions', num(el.getAttribute('data-diffuser')), { Statut: statuts[statuts.length - 1] }]], 'Compte rendu marqué comme diffusé.');

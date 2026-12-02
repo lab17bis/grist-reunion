@@ -10,7 +10,8 @@
  *     remplacées par les règles actuelles quand la table ne porte rien d'autre, et un attribut d'utilisateur de l'outil
  *     dont la définition a changé.
  *  3. Liens : ajoute des colonnes calculées (formules) qui relient un nom saisi en texte à sa fiche de la table
- *     Personnes, ou une ligne à un projet. Le texte d'origine est gardé ; supprimer une colonne de lien ne perd aucune donnée.
+ *     Personnes (un nom, une liste de noms ou une adresse), une structure saisie en texte à sa fiche de Structures,
+ *     ou une ligne à un projet. Le texte d'origine est gardé ; supprimer une colonne de lien ne perd aucune donnée.
  *
  * Utilisation :
  *   DonneesLab.lire()                         -> Promise<acl> ({ res, regles } ou { illisible: true })
@@ -51,6 +52,43 @@
   function lienPersonne(t, source, effet) {
     return { table: t, col: source + "_fiche", type: "Ref:Personnes", cible: "Personnes", affichage: "Nom", source: source,
       formule: formulePersonne(source), effet: effet || ("relie " + t + "." + source + " à la fiche de la personne") };
+  }
+
+  // Liste de noms (séparés par une virgule, un point-virgule ou un retour à la ligne) : liste des fiches de Personnes trouvées.
+  function formuleListePersonnes(source) {
+    return "import re\n" +
+      "noms = [x.strip().lower() for x in re.split(r\"[,;\\n]\", $" + source + " or \"\") if x.strip()]\n" +
+      "if not noms:\n  return None\n" +
+      "index = {}\n" +
+      "for p in Personnes.all:\n  k = (p.Nom or \"\").strip().lower()\n  if k and k not in index:\n    index[k] = p.id\n" +
+      "ids = [index[n] for n in noms if n in index]\n" +
+      "return ids or None";
+  }
+  function lienListePersonnes(t, source, effet) {
+    return { table: t, col: source + "_fiches", type: "RefList:Personnes", cible: "Personnes", affichage: "Nom", source: source,
+      formule: formuleListePersonnes(source), effet: effet || ("relie chaque nom de " + t + "." + source + " à sa fiche") };
+  }
+  // Structure saisie en texte : retrouvée par son nom ou son sigle, sans tenir compte des majuscules.
+  function formuleStructure(source) {
+    return "v = ($" + source + " or \"\").strip().lower()\n" +
+      "if not v:\n  return None\n" +
+      "for s in Structures.all:\n  if v in ((s.Nom or \"\").strip().lower(), (s.Sigle or \"\").strip().lower()):\n    return s\n" +
+      "return None";
+  }
+  function lienStructure(t, source, effet) {
+    return { table: t, col: source + "_fiche", type: "Ref:Structures", cible: "Structures", affichage: "Nom", source: source,
+      formule: formuleStructure(source), effet: effet || ("relie " + t + "." + source + " à la fiche de la structure") };
+  }
+  // Adresse de courriel : fiche de Personnes qui porte la même adresse (sans tenir compte des majuscules ni des espaces).
+  function formuleEmail(source) {
+    return "e = ($" + source + " or \"\").strip().lower()\n" +
+      "if not e:\n  return None\n" +
+      "for p in Personnes.all:\n  if (p.Email or \"\").strip().lower() == e:\n    return p\n" +
+      "return None";
+  }
+  function lienEmail(t, source, col, effet) {
+    return { table: t, col: col || (source + "_fiche"), type: "Ref:Personnes", cible: "Personnes", affichage: "Nom", source: source,
+      requis: [["Personnes", "Email"]], formule: formuleEmail(source), effet: effet || ("relie " + t + "." + source + " à la fiche qui porte cette adresse") };
   }
 
   function lire() {
@@ -228,5 +266,7 @@
   }
 
   window.DonneesLab = { lire: lire, html: html, installerRegles: installerRegles, ajouterLiens: ajouterLiens,
-    aInstaller: aInstaller, aMettreAJour: aMettreAJour, liensManquants: liensManquants, lienPersonne: lienPersonne, formulePersonne: formulePersonne };
+    aInstaller: aInstaller, aMettreAJour: aMettreAJour, liensManquants: liensManquants, lienPersonne: lienPersonne, formulePersonne: formulePersonne,
+    lienListePersonnes: lienListePersonnes, lienStructure: lienStructure, lienEmail: lienEmail,
+    formuleListePersonnes: formuleListePersonnes, formuleStructure: formuleStructure, formuleEmail: formuleEmail };
 })();
