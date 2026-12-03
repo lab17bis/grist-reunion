@@ -1078,6 +1078,8 @@
     });
     zone.addEventListener('input', function (e) { var t = e.target; if (t.hasAttribute('data-nc') && t.type !== 'checkbox' && t.tagName !== 'SELECT') nouveauChamp[t.getAttribute('data-nc')] = t.value; });
     zone.addEventListener('click', function (e) {
+      var bf = e.target.closest('button[data-rn-formulaire]');
+      if (bf && !bf.disabled) { bf.disabled = true; var cl = document.getElementById('rn-lien-proposition'); actionFormulaireProposition(bf.getAttribute('data-rn-formulaire') === 'creer' ? 'creer' : 'lien', cl ? cl.value : ''); return; }
       var bp = e.target.closest('button[data-rn-participatif]');
       if (bp) { bp.disabled = true; installerParticipatif(bp.getAttribute('data-rn-participatif') === 'publics'); return; }
       var b = e.target.closest('button[data-cp]'); if (!b) return;
@@ -1364,6 +1366,144 @@
       try { var o = JSON.parse(sec.shareOptions || '{}'); return !!(o.publish && o.form); } catch (e) { return false; }
     });
   }
+  // --- Formulaire de proposition (sans compte Grist) : formulaire Grist publié sur Propositions_publiques + questionnaire ---
+  var URL_QUESTIONNAIRE = 'https://lab17bis.github.io/grist-questionnaire/v1/';
+  var fp = { message: null, etapeLien: false };
+  function idAleatoire() { return Math.random().toString(36).slice(2, 10); }
+  function configQuestionnaireProposition(lienGrist) {
+    var page = Object.assign({ marque: 'République\nfrançaise', titre: '', sousTitre: '', boutons: [], pied: { accessibilite: 'non conforme' } }, JSON.parse(JSON.stringify(reglages.page || {})));
+    page.boutons = []; page.sousTitre = '';
+    var elements = [
+      { id: 'q_reu', genre: 'question', colonne: 'Reunion', type: 'Ref:Reunions', libelle: 'Réunion', aide: '', obligatoire: true, prerempli: 'masquee' },
+      { id: 'q_titre', genre: 'question', colonne: 'Titre', type: 'Text', libelle: 'Le point que vous proposez', aide: 'Un titre court.', obligatoire: true },
+      { id: 'q_desc', genre: 'question', colonne: 'Description', type: 'Text', libelle: 'Précisions', aide: 'Ce qu\'il y a à décider, partager ou discuter.', obligatoire: false, affichage: 'long' },
+      { id: 'q_type', genre: 'question', colonne: 'Type', type: 'Choice', choix: (L.typesPoint || []).slice(), libelle: 'Nature du point', aide: '', obligatoire: false, affichage: 'liste' },
+      { id: 'q_duree', genre: 'question', colonne: 'Duree', type: 'Int', libelle: 'Durée souhaitée (minutes)', aide: '', obligatoire: false },
+      { id: 'q_porteur', genre: 'question', colonne: 'Porteur', type: 'Text', libelle: 'Qui présentera ce point ?', aide: '', obligatoire: false },
+      { id: 'q_nom', genre: 'question', colonne: 'Nom', type: 'Text', libelle: 'Votre nom', aide: '', obligatoire: false }];
+    return { version: 1, titre: 'Proposer un point', introduction: 'Votre proposition sera examinée par la personne qui anime la réunion.', page: page,
+      envoi: { bouton: 'Proposer', titreConfirmation: 'Votre proposition a bien été envoyée', messageConfirmation: 'Merci. La personne qui anime la réunion la retiendra, la reportera ou l\'écartera.', autreReponse: true },
+      mentionObligatoire: 'asterisque', mentionsDonnees: '',
+      etapes: [{ id: 'e1', titre: '', description: '', condition: null, elements: elements }],
+      publication: lienGrist ? { lienGrist: lienGrist } : {}, majLe: new Date().toISOString() };
+  }
+  function lienGristEnregistre() {
+    try { return new URL((reglages.publication && reglages.publication.lienProposition || '').replace(/\{reunion\}/g, '0')).searchParams.get('grist') || ''; } catch (e) { return ''; }
+  }
+  function formulairePropositionPublie() {
+    var t = meta.tables.filter(function (x) { return x.tableId === T_PUBLICS; })[0];
+    return !!(t && meta.sections && meta.sections.filter(function (x) { return x.tableRef === t.id && x.parentKey === 'form'; })[0]);
+  }
+  async function creerFormulairePropositionAsync() {
+    var G = grist.docApi;
+    function lg(t) { return G.fetchTable(t).then(lignesDepuisColonnes); }
+    var tp = (await lg('_grist_Tables')).filter(function (x) { return x.tableId === T_PUBLICS; })[0];
+    if (!tp) throw new Error('la table ' + T_PUBLICS + ' manque : créez-la d\'abord');
+    var sections = await lg('_grist_Views_section');
+    var form = sections.filter(function (x) { return x.tableRef === tp.id && x.parentKey === 'form'; })[0];
+    var vueId, secId;
+    if (form) { vueId = form.parentId; secId = form.id; }
+    else {
+      var v = (await G.applyUserActions([['CreateViewSection', tp.id, 0, 'form', null, null]])).retValues[0];
+      vueId = v.viewRef; secId = v.sectionRef;
+      await G.applyUserActions([['UpdateRecord', '_grist_Views', vueId, { name: 'Formulaire de proposition' }], ['UpdateRecord', '_grist_Views_section', secId, { title: 'Proposer un point' }]]);
+    }
+    var cols = (await lg('_grist_Tables_column')).filter(function (c) { return c.parentId === tp.id; });
+    function ref(id) { return (cols.filter(function (c) { return c.colId === id; })[0] || {}).id; }
+    var utiles = ['Reunion', 'Titre', 'Description', 'Type', 'Duree', 'Porteur', 'Nom'];
+    var champs = (await lg('_grist_Views_section_field')).filter(function (f) { return f.parentId === secId; });
+    var acts = [];
+    // Seuls les champs de saisie : ni date d'envoi, ni suite, ni point repris (réservés à la personne qui anime).
+    if (!form) champs.forEach(function (f) { if (utiles.every(function (c) { return ref(c) !== f.colRef; })) acts.push(['RemoveRecord', '_grist_Views_section_field', f.id]); });
+    utiles.forEach(function (c, k) { if (ref(c) && !champs.some(function (f) { return f.colRef === ref(c); })) acts.push(['AddRecord', '_grist_Views_section_field', null, { parentId: secId, colRef: ref(c), parentPos: 100 + k }]); });
+    if (acts.length) await G.applyUserActions(acts);
+    if (!form) {
+      champs = (await lg('_grist_Views_section_field')).filter(function (f) { return f.parentId === secId; });
+      var feuilles = champs.filter(function (f) { return utiles.some(function (c) { return ref(c) === f.colRef; }); }).map(function (f) { return { id: idAleatoire(), type: 'Field', leaf: f.id }; });
+      await G.applyUserActions([['UpdateRecord', '_grist_Views_section', secId, { layoutSpec: JSON.stringify({ id: idAleatoire(), type: 'Layout', children: [
+        { id: idAleatoire(), type: 'Paragraph', text: '# **Formulaire de proposition**', alignment: 'center' },
+        { id: idAleatoire(), type: 'Paragraph', text: 'Formulaire technique : la page au design de l\'État y envoie les propositions de points. Utilisez plutôt le lien de la réunion.', alignment: 'center' },
+        { id: idAleatoire(), type: 'Section', children: [{ id: idAleatoire(), type: 'Paragraph', text: '## **Proposer un point**' }].concat(feuilles) },
+        { id: idAleatoire(), type: 'Submit' }] }) }]]);
+    }
+    var page = (await lg('_grist_Pages')).filter(function (p) { return p.viewRef === vueId; })[0];
+    var partage = page && page.shareRef ? (await lg('_grist_Shares')).filter(function (x) { return x.id === page.shareRef; })[0] : null;
+    if (!partage) {
+      var lienId = (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
+      var sid = (await G.applyUserActions([['AddRecord', '_grist_Shares', null, { linkId: lienId, options: JSON.stringify({ publish: true }) }]])).retValues[0];
+      await G.applyUserActions([['UpdateRecord', '_grist_Pages', page.id, { shareRef: sid }], ['UpdateRecord', '_grist_Views_section', secId, { shareOptions: JSON.stringify({ form: true, publish: true }) }]]);
+    }
+    var ancien = lienGristEnregistre();
+    var desc = JSON.stringify(configQuestionnaireProposition(ancien));
+    var colConfig = cols.filter(function (c) { return c.colId === 'Config_questionnaire'; })[0];
+    await G.applyUserActions([colConfig ? ['ModifyColumn', T_PUBLICS, 'Config_questionnaire', { description: desc }] : ['AddColumn', T_PUBLICS, 'Config_questionnaire', { type: 'Text', label: 'Config_questionnaire', description: desc }]]);
+    cols = (await lg('_grist_Tables_column')).filter(function (c) { return c.parentId === tp.id; });
+    champs = (await lg('_grist_Views_section_field')).filter(function (f) { return f.parentId === secId; });
+    if (!champs.some(function (f) { return f.colRef === ref('Config_questionnaire'); })) await G.applyUserActions([['AddRecord', '_grist_Views_section_field', null, { parentId: secId, colRef: ref('Config_questionnaire'), parentPos: 999 }]]);
+    var customs = sections.filter(function (x) { return x.tableRef === tp.id && x.parentKey === 'custom' && /editeur\.html/.test(x.options || ''); });
+    if (!customs.length) {
+      var ev = (await G.applyUserActions([['CreateViewSection', tp.id, 0, 'custom', null, null]])).retValues[0];
+      await G.applyUserActions([['UpdateRecord', '_grist_Views', ev.viewRef, { name: 'Éditeur du formulaire de proposition' }],
+        ['UpdateRecord', '_grist_Views_section', ev.sectionRef, { title: 'Éditeur du widget', options: JSON.stringify({ customView: JSON.stringify({ mode: 'url', url: URL_QUESTIONNAIRE + 'editeur.html', access: 'full', pluginId: '', sectionId: '', widgetDef: null, renderAfterReady: false, widgetId: null, widgetOptions: null, columnsMapping: null }) }) }]]);
+    }
+    var mm = await Promise.all([G.fetchTable('_grist_Tables'), G.fetchTable('_grist_Tables_column'), G.fetchTable('_grist_Views_section')]);
+    meta.tables = lignesDepuisColonnes(mm[0]); meta.colonnes = lignesDepuisColonnes(mm[1]); meta.sections = lignesDepuisColonnes(mm[2]);
+    return ancien;
+  }
+  // Étape 2 : la personne colle le lien du formulaire publié ; vérifié, puis enregistré (bouton de la page publique).
+  async function brancherFormulaireProposition(lien) {
+    var m = /^(https?:\/\/[^/]+)(\/o\/[^/]+)?\/forms\/([^/?#]+)\/(\d+)/.exec(String(lien || '').trim());
+    if (!m) throw new Error('ce n\'est pas un lien de formulaire Grist publié (il doit contenir « /forms/ »)');
+    var G = grist.docApi;
+    function lg(t) { return G.fetchTable(t).then(lignesDepuisColonnes); }
+    var tp = (await lg('_grist_Tables')).filter(function (x) { return x.tableId === T_PUBLICS; })[0];
+    var form = tp && (await lg('_grist_Views_section')).filter(function (x) { return x.tableRef === tp.id && x.parentKey === 'form'; })[0];
+    if (!form) throw new Error('créez d\'abord le formulaire de proposition');
+    if (form.id !== Number(m[4])) throw new Error('ce lien mène à un autre formulaire que celui de la table ' + T_PUBLICS + ' (page « Formulaire de proposition »)');
+    var base = m[1] + (m[2] || '');
+    var rep = await fetch(base + '/api/s/' + m[3] + '/forms/' + m[4]);
+    if (!rep.ok) throw new Error('le formulaire n\'est pas lisible publiquement (erreur ' + rep.status + ') : vérifiez qu\'il est publié et que le lien vient du bouton « Partager »');
+    var lienGrist = base + '/forms/' + m[3] + '/' + m[4];
+    await G.applyUserActions([['ModifyColumn', T_PUBLICS, 'Config_questionnaire', { description: JSON.stringify(configQuestionnaireProposition(lienGrist)) }]]);
+    var nouveau = URL_QUESTIONNAIRE + 'formulaire.html?grist=' + encodeURIComponent(lienGrist) + '&pre_Reunion={reunion}';
+    var r = JSON.parse(JSON.stringify(reglages || {}));
+    r.publication = Object.assign({}, r.publication, { lienProposition: nouveau });
+    await G.applyUserActions((meta.colConfig ? [] : [['AddColumn', 'Reunions', NOM_COLONNE_CONFIG, { type: 'Text', label: NOM_COLONNE_CONFIG }]]).concat([['ModifyColumn', 'Reunions', NOM_COLONNE_CONFIG, { description: JSON.stringify(r) }]]));
+    meta.colConfig = true;
+    appliquerReglages(r);
+    if (brouillonReglages) brouillonReglages.publication = Object.assign({}, brouillonReglages.publication, { lienProposition: nouveau });
+    return nouveau;
+  }
+  function majFormulaireProposition(msg) {
+    fp.message = msg || null;
+    return charger().then(function () { if (configLab) configLab.rafraichir('reglages'); rendre(); });
+  }
+  function actionFormulaireProposition(action, champ) {
+    var tache;
+    if (action === 'creer') {
+      fp.message = 'Création du formulaire de proposition…';
+      tache = creerFormulairePropositionAsync().then(function (ancien) { fp.etapeLien = !ancien; return majFormulaireProposition(ancien ? 'Formulaire de proposition mis à jour.' : 'Formulaire créé et publié. Dernière étape : copiez son lien et collez-le ci-dessous.'); });
+    } else {
+      fp.message = 'Vérification du lien…';
+      tache = brancherFormulaireProposition(champ).then(function () { fp.etapeLien = false; return majFormulaireProposition('Lien enregistré : la page publique de chaque réunion propose le bouton de proposition.'); });
+    }
+    if (configLab) configLab.rafraichir('reglages');
+    tache.catch(function (err) { return majFormulaireProposition((action === 'creer' ? 'Création impossible : ' : 'Lien refusé : ') + ((err && err.message) || err) + ' (réservé aux propriétaires du document).'); });
+  }
+  function etapesFormulaireProposition() {
+    var existe = formulairePropositionPublie(), enPlace = existe && !!(reglages.publication && reglages.publication.lienProposition);
+    var h = '';
+    if (!existe) h += '<div class="fr-callout fr-mb-2w"><p class="fr-callout__text fr-text--sm">Un clic crée le formulaire de proposition : formulaire Grist publié sur <code>' + T_PUBLICS + '</code> et questionnaire au design de l\'État (réunion déjà choisie). Il restera à copier son lien, une seule fois.</p></div>' +
+      '<button type="button" class="fr-btn fr-btn--sm" data-rn-formulaire="creer">Créer le formulaire de proposition</button>';
+    else if (!enPlace || fp.etapeLien) h += '<div class="fr-callout fr-mb-2w"><p class="fr-callout__text fr-text--sm"><strong>Dernière étape.</strong> Dans Grist, ouvrez la page « Formulaire de proposition », cliquez sur <em>Partager</em> puis <em>Copier le lien</em> (Grist ne le donne pas aux widgets), et collez-le ci-dessous.</p></div>' +
+      '<div class="fr-input-group"><label class="fr-label" for="rn-lien-proposition">Lien du formulaire publié<span class="fr-hint-text">Exemple : https://grist.numerique.gouv.fr/o/organisation/forms/…/12</span></label><input class="fr-input" type="text" id="rn-lien-proposition"></div>' +
+      '<button type="button" class="fr-btn fr-btn--sm" data-rn-formulaire="lien">Vérifier et enregistrer</button>';
+    else h += '<p class="fr-text--sm">Le formulaire de proposition est en place : la page publique de chaque réunion propose un bouton vers le questionnaire.</p>' +
+      '<button type="button" class="fr-btn fr-btn--sm fr-btn--secondary" data-rn-formulaire="creer">Mettre à jour le formulaire de proposition</button>' +
+      '<details class="fr-mt-2w"><summary class="fr-text--sm">Remplacer le lien du formulaire publié</summary><div class="fr-input-group fr-mt-1w"><label class="fr-label" for="rn-lien-proposition">Lien du formulaire publié</label><input class="fr-input" type="text" id="rn-lien-proposition"></div><button type="button" class="fr-btn fr-btn--sm fr-btn--secondary" data-rn-formulaire="lien">Vérifier et enregistrer</button></details>';
+    if (fp.message) h += '<p class="fr-text--sm" role="status">' + esc(fp.message) + '</p>';
+    return h;
+  }
   function blocParticipatif() {
     var h = '<h2 class="fr-h5 fr-mt-3w">Ordre du jour participatif</h2>' +
       '<p class="fr-text--sm">L\'équipe propose des points ; la personne qui anime les retient, les reporte ou les écarte. Deux compléments facultatifs :</p>';
@@ -1373,7 +1513,8 @@
     else h += '<p class="fr-text--sm">Ajoute les colonnes <code>Fin_propositions</code>, <code>Cloture_points</code> et <code>Cloture_publiques</code> à Reunions, <code>Origine</code> et <code>Hors_delai</code> (calculée) à Points. Rien n\'est renommé ni supprimé.</p>' +
       '<button type="button" class="fr-btn fr-btn--sm fr-btn--secondary" data-rn-participatif="colonnes">Ajouter la date limite des propositions</button>';
     h += '<h3 class="fr-h6 fr-mt-2w">Propositions sans compte Grist</h3>';
-    if (DEMO || publicsPrets()) h += '<p class="fr-text--sm">Table <code>' + T_PUBLICS + '</code> en place. Publiez un questionnaire grist-questionnaire sur cette table, jamais sur <code>Points</code>, avec les champs Titre, Description, Type, Duree, Porteur et Nom. Collez son lien dans Publication : chaque réunion « ' + esc(L.statutsReunion[0]) + ' » propose alors « Copier le lien de proposition », avec la réunion déjà choisie (<code>pre_Reunion</code>, à figer ou masquer dans le questionnaire). Les propositions reçues s\'affichent à part, à reprendre ou à écarter ; elles ne comptent plus après la date limite ni quand la réunion quitte sa première étape.</p>';
+    if (DEMO) h += '<p class="fr-text--sm">Dans Grist, un clic crée la table <code>' + T_PUBLICS + '</code>, puis le formulaire de proposition (publié, avec son questionnaire).</p>';
+    else if (publicsPrets()) h += '<p class="fr-text--sm">Table <code>' + T_PUBLICS + '</code> en place. Le formulaire de proposition écrit dans cette table, jamais dans <code>Points</code> ; un formulaire de dépôt ne touche pas à l\'ordre du jour.</p>' + etapesFormulaireProposition();
     else h += '<p class="fr-text--sm">Crée la table <code>' + T_PUBLICS + '</code>, où un formulaire public dépose les propositions sans toucher à l\'ordre du jour (et ajoute la date limite si elle manque).</p>' +
       '<button type="button" class="fr-btn fr-btn--sm fr-btn--secondary" data-rn-participatif="publics">Créer la table des propositions sans compte</button>';
     return h;
