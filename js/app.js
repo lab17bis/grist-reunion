@@ -138,6 +138,8 @@
       data.Personnes = json.Personnes || [];
       data.Projets = json.Projets || [];
       data[T_PUBLICS] = (json[T_PUBLICS] || []).map(function (l) { return Object.assign({}, l); });
+      data.Presences = (json.Presences || []).map(function (l) { return Object.assign({}, l); });
+      data.Inscriptions = null;
     });
   }
 
@@ -164,8 +166,11 @@
     var actionsProjet = grist.docApi.fetchTable('Actions').then(function (c) { data.Actions = lignesDepuisColonnes(c); }).catch(function () { data.Actions = []; });
     // Propositions reçues par formulaire public (facultatives) et sections Grist (formulaire publié sur Points ?).
     var publics = grist.docApi.fetchTable(T_PUBLICS).then(function (c) { data[T_PUBLICS] = lignesDepuisColonnes(c); }).catch(function () { data[T_PUBLICS] = []; });
+    // Émargement (table Presences, facultative) ; inscriptions d'un événement (table Inscriptions, facultative).
+    var presences = grist.docApi.fetchTable('Presences').then(function (c) { data.Presences = lignesDepuisColonnes(c); }).catch(function () { data.Presences = null; });
+    var inscriptions = grist.docApi.fetchTable('Inscriptions').then(function (c) { data.Inscriptions = lignesDepuisColonnes(c); }).catch(function () { data.Inscriptions = null; });
     var sections = grist.docApi.fetchTable('_grist_Views_section').then(function (v) { meta.sections = lignesDepuisColonnes(v); }).catch(function () { meta.sections = null; });
-    return Promise.all([config, personnes, projets, actionsProjet, signalements, publics, sections].concat(TABLES.map(function (t) {
+    return Promise.all([config, personnes, projets, actionsProjet, signalements, publics, sections, presences, inscriptions].concat(TABLES.map(function (t) {
       return grist.docApi.fetchTable(t).then(function (c) { data[t] = lignesDepuisColonnes(c); }).catch(function () { data[t] = []; });
     })));
   }
@@ -210,7 +215,7 @@
   }
   function indexer() {
     idx = {};
-    TABLES.concat([T_PUBLICS, 'Actions', 'Signalements']).forEach(function (t) { idx[t] = {}; (data[t] || []).forEach(function (l) { idx[t][l.id] = l; }); });
+    TABLES.concat([T_PUBLICS, 'Actions', 'Signalements', 'Presences']).forEach(function (t) { idx[t] = {}; (data[t] || []).forEach(function (l) { idx[t][l.id] = l; }); });
   }
 
   function pointsDe(rid, statut) {
@@ -529,7 +534,7 @@
   // Vue : une réunion
   // ---------------------------------------------------------------------------
 
-  var ONGLETS = [['ordre', "Ordre du jour"], ['seance', 'Séance'], ['cr', 'Compte rendu'], ['infos', 'Informations']];
+  var ONGLETS = [['ordre', "Ordre du jour"], ['seance', 'Séance'], ['emargement', 'Émargement'], ['cr', 'Compte rendu'], ['infos', 'Informations']];
 
   function vueReunion(id, onglet) {
     var r = idx.Reunions[id];
@@ -540,12 +545,13 @@
       '<ul class="rn-badges"><li>' + badge(statut, COULEUR_STATUT[statut]) + '</li>' + (r.Instance ? '<li>' + badge(r.Instance) + '</li>' : '') + '</ul></div>' +
       '<div class="rn-statut">' + select('r-statut', 'Étape', statut, L.statutsReunion, 'data-statut="' + r.id + '"') + '</div></div>' +
       '<nav class="rn-onglets rn-ecran" aria-label="Sections de la réunion"><ul class="fr-btns-group fr-btns-group--inline-sm fr-btns-group--sm">' +
-      ONGLETS.map(function (o) {
+      ONGLETS.filter(function (o) { return o[0] !== 'emargement' || !(window.GristPublic && window.GristPublic.actif); }).map(function (o) {
         var actif = o[0] === onglet;
         return '<li><a class="fr-btn ' + (actif ? '' : 'fr-btn--tertiary') + '" href="#/reunion/' + id + '/' + o[0] + '"' + (actif ? ' aria-current="page"' : '') + '>' + o[1] + '</a></li>';
       }).join('') + '</ul></nav>' + '<div class="rn-ecran">' + blocAlerte() + '</div>';
     if (onglet === 'seance') h += ongletSeance(r);
     else if (onglet === 'cr') h += ongletCompteRendu(r);
+    else if (onglet === 'emargement') h += ongletEmargement(r);
     else if (onglet === 'infos') h += ongletInfos(r);
     else h += ongletOrdre(r);
     return h;
@@ -689,6 +695,146 @@
     return h;
   }
 
+  // --- Émargement ------------------------------------------------------------
+  // Table Presences (partagée avec les espaces) : une ligne par personne et par réunion, avec une colonne de choix
+  // (Présent, Excusé, Absent…). Le widget repère ses colonnes : une référence vers Reunions, une référence vers
+  // Personnes (ou vers Inscriptions, pour un événement), et la colonne de choix Presence. Sans table, il propose de la créer.
+
+  function colonnesDe(table) {
+    var t = meta.tables.filter(function (x) { return x.tableId === table; })[0];
+    return t ? meta.colonnes.filter(function (c) { return c.parentId === t.id; }) : [];
+  }
+  function schemaPresences() {
+    if (DEMO) return data.Presences ? { reunion: 'Reunion', cible: 'Personne', table: 'Personnes', presence: 'Presence', choix: ['Présent', 'Excusé', 'Absent'] } : null;
+    if (!data.Presences) return null;
+    var cols = colonnesDe('Presences');
+    var ref = function (t) { return cols.filter(function (c) { return c.type === 'Ref:' + t; })[0]; };
+    var r = ref('Reunions'), p = ref('Personnes') || ref('Inscriptions');
+    var pr = cols.filter(function (c) { return c.colId === 'Presence'; })[0] || cols.filter(function (c) { return c.type === 'Choice'; })[0];
+    if (!r || !p || !pr) return { incomplet: true };
+    var choix = [];
+    try { choix = JSON.parse(pr.widgetOptions || '{}').choices || []; } catch (e) { choix = []; }
+    return { reunion: r.colId, cible: p.colId, table: p.type.split(':')[1], presence: pr.colId, choix: choix.length ? choix : ['Présent', 'Absent'] };
+  }
+  function nomCible(sc, id) {
+    var l = (sc.table === 'Inscriptions' ? data.Inscriptions : data.Personnes) || [];
+    var x = l.filter(function (y) { return y.id === id; })[0];
+    if (!x) return '(ligne ' + id + ')';
+    return String(x.Nom || x.Prenom_nom || x.Courriel || x.Email || ('ligne ' + id)).trim();
+  }
+  function idsListe(v) { return Array.isArray(v) ? (v[0] === 'L' ? v.slice(1) : v).map(num).filter(Boolean) : []; }
+  // Personnes attendues : participants et excusés de la réunion (fiches de l'annuaire, sinon noms reconnus),
+  // ou inscriptions confirmées à cette séance ; plus toute personne déjà émargée.
+  function attendus(r, sc) {
+    var out = [], vus = {};
+    function aj(id, defaut) { if (id && !vus[id]) { vus[id] = 1; out.push({ id: id, defaut: defaut || '' }); } }
+    if (sc.table === 'Inscriptions') {
+      (data.Inscriptions || []).forEach(function (i) {
+        var seances = idsListe(i.Seances).concat(num(i.Seance) ? [num(i.Seance)] : []);
+        if (seances.indexOf(r.id) < 0 || i.En_attente || /annul/i.test(String(i.Statut || ''))) return;
+        aj(i.id);
+      });
+    } else {
+      var excuse = sc.choix.filter(function (c) { return /excus/i.test(c); })[0] || '';
+      var fiches = idsListe(r.Participants_fiches), exc = idsListe(r.Excuses_fiches);
+      if (!fiches.length) String(r.Participants || '').split(/[,\n;]+/).forEach(function (n) { var p = personneUnique(n); if (p) fiches.push(p.id); });
+      if (!exc.length) String(r.Excuses || '').split(/[,\n;]+/).forEach(function (n) { var p = personneUnique(n); if (p) exc.push(p.id); });
+      fiches.forEach(function (id) { aj(id); });
+      exc.forEach(function (id) { aj(id, excuse); });
+    }
+    (data.Presences || []).forEach(function (l) { if (num(l[sc.reunion]) === r.id) aj(num(l[sc.cible])); });
+    return out.sort(function (a, b) { return nomCible(sc, a.id).localeCompare(nomCible(sc, b.id), 'fr'); });
+  }
+  function ligneEmargement(sc, rid, cid) {
+    return (data.Presences || []).filter(function (l) { return num(l[sc.reunion]) === rid && num(l[sc.cible]) === cid; })[0] || null;
+  }
+
+  function ongletEmargement(r) {
+    var sc = schemaPresences();
+    if (!sc) {
+      return '<section class="rn-emargement"><h2 class="fr-h5">Émargement</h2>' +
+        '<p>Cochez les présents depuis la séance : chaque personne a une ligne par réunion dans une table <code>Presences</code>, que d\'autres outils peuvent compter (taux de présence, assiduité).</p>' +
+        (aTable('Personnes') ? '<p class="fr-text--sm">Les personnes viennent de l\'annuaire (table Personnes) : les participants de la réunion sont proposés d\'office.</p>' :
+          '<p class="fr-text--sm">Il faut une table <code>Personnes</code> (l\'annuaire, par exemple grist-annuaire) : l\'émargement relie chaque présence à une fiche.</p>') +
+        (aTable('Personnes') ? '<button type="button" class="fr-btn" data-action="creer-presences">Créer la table des présences</button>' : '') + '</section>';
+    }
+    if (sc.incomplet) return '<div class="fr-alert fr-alert--warning fr-alert--sm"><p>La table Presences existe mais il lui manque une colonne : une référence vers Reunions, une référence vers Personnes (ou Inscriptions) et une colonne de choix Presence.</p></div>';
+    var liste = attendus(r, sc);
+    var compte = {}; sc.choix.forEach(function (c) { compte[c] = 0; });
+    var nonEmarges = 0;
+    liste.forEach(function (p) { var l = ligneEmargement(sc, r.id, p.id); if (l && l[sc.presence]) compte[l[sc.presence]] = (compte[l[sc.presence]] || 0) + 1; else nonEmarges++; });
+    var h = '<section class="rn-emargement"><div class="rn-titre-ligne"><h2 class="fr-h5">Émargement</h2>' +
+      (nonEmarges ? '<button type="button" class="fr-btn fr-btn--sm fr-btn--secondary" data-action="tous-presents" data-reunion="' + r.id + '">Marquer « ' + esc(sc.choix[0]) + ' » les ' + nonEmarges + ' personne' + (nonEmarges > 1 ? 's' : '') + ' non émargée' + (nonEmarges > 1 ? 's' : '') + '</button>' : '') + '</div>' +
+      '<p class="rn-meta" aria-live="polite">' + sc.choix.map(function (c) { return esc(c) + ' : ' + (compte[c] || 0); }).join(' · ') + (nonEmarges ? ' · Non émargé : ' + nonEmarges : '') + '</p>';
+    if (!liste.length) h += '<p>Aucune personne attendue. ' + (sc.table === 'Inscriptions' ? 'Les inscriptions confirmées à cette séance s\'affichent ici.' : 'Renseignez les participants dans l\'onglet Informations, ou ajoutez une personne ci-dessous.') + '</p>';
+    else h += '<div class="fr-table fr-table--sm rn-table-emargement"><table><caption class="fr-sr-only">Émargement de la réunion</caption><thead><tr><th scope="col">' + (sc.table === 'Inscriptions' ? 'Inscription' : 'Personne') + '</th><th scope="col">Présence</th></tr></thead><tbody>' +
+      liste.map(function (p, i) {
+        var l = ligneEmargement(sc, r.id, p.id), v = l ? l[sc.presence] : '';
+        var nom = nomCible(sc, p.id);
+        return '<tr><th scope="row">' + esc(nom) + (!l && p.defaut ? ' <span class="fr-text--xs">(annoncé : ' + esc(p.defaut.toLowerCase()) + ')</span>' : '') + '</th><td>' +
+          '<fieldset class="fr-segmented fr-segmented--sm"><legend class="fr-segmented__legend fr-sr-only">Présence de ' + esc(nom) + '</legend><div class="fr-segmented__elements">' +
+          sc.choix.map(function (c, k) {
+            var idr = 'em-' + r.id + '-' + p.id + '-' + k;
+            return '<div class="fr-segmented__element"><input type="radio" id="' + idr + '" name="em-' + r.id + '-' + p.id + '" value="' + esc(c) + '"' + (v === c ? ' checked' : '') +
+              ' data-emarger="' + r.id + ':' + p.id + '"><label class="fr-label" for="' + idr + '">' + esc(c) + '</label></div>';
+          }).join('') + '</div></fieldset></td></tr>';
+      }).join('') + '</tbody></table></div>';
+    if (sc.table === 'Personnes') {
+      var deja = {}; liste.forEach(function (p) { deja[p.id] = 1; });
+      var autres = (data.Personnes || []).filter(function (p) { return !deja[p.id] && String(p.Nom || '').trim(); })
+        .sort(function (a, b) { return String(a.Nom).localeCompare(String(b.Nom), 'fr'); });
+      if (autres.length) h += '<div class="fr-select-group rn-large"><label class="fr-label" for="em-ajout-' + r.id + '">Ajouter une personne présente<span class="fr-hint-text">Venue sans être prévue : elle est ajoutée comme « ' + esc(sc.choix[0]) + ' ».</span></label>' +
+        '<select class="fr-select" id="em-ajout-' + r.id + '" data-emarger-ajout="' + r.id + '"><option value="">Choisir dans l\'annuaire</option>' +
+        autres.map(function (p) { return '<option value="' + p.id + '">' + esc(p.Nom) + '</option>'; }).join('') + '</select></div>';
+    }
+    return h + '</section>';
+  }
+  // « Présent : A, B ; Excusé : C » d'après la table Presences (vide si personne n'est émargé).
+  function resumeEmargement(r) {
+    var sc = schemaPresences();
+    if (!sc || sc.incomplet) return '';
+    var par = {};
+    (data.Presences || []).forEach(function (l) { if (num(l[sc.reunion]) === r.id && l[sc.presence]) { (par[l[sc.presence]] = par[l[sc.presence]] || []).push(nomCible(sc, num(l[sc.cible]))); } });
+    return sc.choix.filter(function (c) { return par[c]; }).map(function (c) { return c + ' (' + par[c].length + ') : ' + par[c].sort(function (a, b) { return a.localeCompare(b, 'fr'); }).join(', '); }).join(' ; ');
+  }
+  function aTable(t) { return DEMO ? t === 'Personnes' : !!meta.tables.filter(function (x) { return x.tableId === t; })[0]; }
+
+  function emarger(rid, cid, valeur) {
+    var sc = schemaPresences();
+    if (!sc || sc.incomplet) return;
+    var l = ligneEmargement(sc, rid, cid);
+    var champs = {}; champs[sc.presence] = valeur;
+    if (l) { if (l[sc.presence] !== valeur) executer([['UpdateRecord', 'Presences', l.id, champs]], null, null, M_EMARGEMENT); return; }
+    champs[sc.reunion] = rid; champs[sc.cible] = cid;
+    executer([['AddRecord', 'Presences', null, champs]], null, null, M_EMARGEMENT);
+  }
+  var M_EMARGEMENT = 'Il faut le droit de modifier la table Presences.';
+  function tousPresents(rid) {
+    var sc = schemaPresences(), r = idx.Reunions[rid];
+    if (!sc || sc.incomplet || !r) return;
+    var acts = attendus(r, sc).filter(function (p) { return !ligneEmargement(sc, rid, p.id); }).map(function (p) {
+      var c = {}; c[sc.reunion] = rid; c[sc.cible] = p.id; c[sc.presence] = sc.choix[0]; return ['AddRecord', 'Presences', null, c];
+    });
+    if (acts.length) executer(acts, acts.length + ' personne' + (acts.length > 1 ? 's' : '') + ' émargée' + (acts.length > 1 ? 's' : '') + '.', null, M_EMARGEMENT);
+  }
+  function creerPresences() {
+    if (DEMO) { data.Presences = []; rendre(); return; }
+    var acts = [['AddTable', 'Presences', [
+      { id: 'Reunion', type: 'Ref:Reunions', label: 'Réunion' }, { id: 'Personne', type: 'Ref:Personnes', label: 'Personne' },
+      { id: 'Presence', type: 'Choice', label: 'Présence', widgetOptions: JSON.stringify({ choices: ['Présent', 'Excusé', 'Absent'] }) }]]];
+    grist.docApi.applyUserActions(acts).then(function () {
+      return Promise.all([grist.docApi.fetchTable('_grist_Tables'), grist.docApi.fetchTable('_grist_Tables_column')]);
+    }).then(function (m) {
+      var tables = lignesDepuisColonnes(m[0]), cols = lignesDepuisColonnes(m[1]);
+      var id = function (t, c) { var x = tables.filter(function (y) { return y.tableId === t; })[0]; var k = x && cols.filter(function (y) { return y.parentId === x.id && y.colId === c; })[0]; return k ? k.id : 0; };
+      var aff = [];
+      if (id('Reunions', 'Titre')) aff.push(['ModifyColumn', 'Presences', 'Reunion', { visibleCol: id('Reunions', 'Titre') }], ['SetDisplayFormula', 'Presences', null, id('Presences', 'Reunion'), '$Reunion.Titre']);
+      if (id('Personnes', 'Nom')) aff.push(['ModifyColumn', 'Presences', 'Personne', { visibleCol: id('Personnes', 'Nom') }], ['SetDisplayFormula', 'Presences', null, id('Presences', 'Personne'), '$Personne.Nom']);
+      return aff.length ? grist.docApi.applyUserActions(aff) : null;
+    }).then(function () { etat.alerte = { type: 'success', texte: 'Table des présences créée.' }; return charger(); }).then(rendre)
+      .catch(function (err) { refus(err, 'Il faut être propriétaire du document pour créer une table.'); });
+  }
+
   function nomsPersonnes() {
     return (data.Personnes || []).map(function (p) { return String(p.Nom || '').trim(); }).filter(Boolean).sort(function (a, b) { return a.localeCompare(b, 'fr'); });
   }
@@ -731,6 +877,7 @@
       (r.Secretariat ? '<div><dt>Secrétariat</dt><dd>' + esc(r.Secretariat) + '</dd></div>' : '') +
       (r.Participants ? '<div><dt>Participants</dt><dd>' + texteMultiligne(r.Participants) + '</dd></div>' : '') +
       (r.Excuses ? '<div><dt>Excusés</dt><dd>' + texteMultiligne(r.Excuses) + '</dd></div>' : '') +
+      (resumeEmargement(r) ? '<div><dt>Émargement</dt><dd>' + esc(resumeEmargement(r)) + '</dd></div>' : '') +
       champsPerso().map(function (c) { var v = valeurPerso(c, r); return v ? '<div><dt>' + esc(c.label) + '</dt><dd>' + esc(v) + '</dd></div>' : ''; }).join('') + '</dl>' +
       (r.Objectif ? '<p><strong>Objectif :</strong> ' + esc(r.Objectif) + '</p>' : '');
     if (!retenus.length) h += '<p>Aucun point à l\'ordre du jour.</p>';
@@ -756,6 +903,7 @@
     var t = 'Compte rendu – ' + r.Titre + '\n' + dateTexte(r.Date, true) + (r.Heure ? ' à ' + r.Heure : '') + (r.Lieu ? ' – ' + r.Lieu : '') + '\n';
     if (r.Participants) t += 'Participants : ' + String(r.Participants).replace(/\n/g, ', ') + '\n';
     if (r.Excuses) t += 'Excusés : ' + String(r.Excuses).replace(/\n/g, ', ') + '\n';
+    if (resumeEmargement(r)) t += 'Émargement : ' + resumeEmargement(r) + '\n';
     pointsDe(r.id, 'Retenu').forEach(function (p, i) {
       t += '\n' + (i + 1) + '. ' + p.Titre + '\n' + (p.Notes ? p.Notes + '\n' : '');
       decisionsDe(r.id, p.id).forEach(function (d) { t += 'Décision : ' + d.Texte + '\n'; });
@@ -1385,6 +1533,8 @@
       return;
     }
     if (a === 'arreter-chrono') { etat.chrono = null; rendre(); return; }
+    if (a === 'creer-presences') { el.disabled = true; creerPresences(); return; }
+    if (a === 'tous-presents') { el.disabled = true; tousPresents(num(el.getAttribute('data-reunion'))); return; }
     if (a === 'enregistrer-reglages') { enregistrerReglages(); return; }
     if (a === 'annuler-reglages') { brouillonReglages = null; location.hash = '#/'; return; }
     if (a === 'annuler-suppression') { etat.suppression = null; rendre(); return; }
@@ -1474,6 +1624,8 @@
       zone.focus();
       return;
     }
+    if (el.hasAttribute('data-emarger')) { var em = el.getAttribute('data-emarger').split(':'); emarger(num(em[0]), num(em[1]), el.value); return; }
+    if (el.hasAttribute('data-emarger-ajout')) { if (el.value) emarger(num(el.getAttribute('data-emarger-ajout')), num(el.value), (schemaPresences() || { choix: ['Présent'] }).choix[0]); return; }
     if (el.hasAttribute('data-traite')) { executer([['UpdateRecord', 'Points', num(el.getAttribute('data-traite')), { Traite: el.checked }]]); return; }
     if (el.hasAttribute('data-etat-action')) { executer([['UpdateRecord', T_ACTIONS, num(el.getAttribute('data-etat-action')), { Etat: el.value }]], 'État de l\'action mis à jour.'); return; }
     if (el.hasAttribute('data-statut')) { executer([['UpdateRecord', 'Reunions', num(el.getAttribute('data-statut')), { Statut: el.value }]], 'Étape mise à jour.'); }

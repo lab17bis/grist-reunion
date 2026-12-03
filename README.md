@@ -29,7 +29,7 @@ Ensuite, invitez l'équipe dans le document (*Partager*), en éditeur pour propo
 
 ## Le régler
 
-La barre de l'éditeur est commune à tous les widgets : nom du widget et statut d'enregistrement à gauche, onglets *Réglages*, *En-tête et pied*, *Aperçu* et *Publication* au centre, bouton *Enregistrer* à droite. L'outil s'utilise dans l'onglet *Aperçu*, ouvert par défaut, avec son en-tête et son pied de page. *Réglages* regroupe l'en-tête et le pied de page, les listes de valeurs (instances, étapes d'une réunion, types de points, états des actions) et la durée proposée par défaut pour un point. Les choix des colonnes Grist sont mis à jour en même temps.
+La barre de l'éditeur est commune à tous les widgets : nom du widget et statut d'enregistrement à gauche, onglets *Réglages*, *En-tête et pied*, *Aperçu*, *Publication* et *Statistiques* au centre, bouton *Enregistrer* à droite. L'outil s'utilise dans l'onglet *Aperçu*, ouvert par défaut, avec son en-tête et son pied de page. *Réglages* regroupe l'en-tête et le pied de page, les listes de valeurs (instances, étapes d'une réunion, types de points, états des actions) et la durée proposée par défaut pour un point. Les choix des colonnes Grist sont mis à jour en même temps.
 
 **Éditeur du widget ou page d'usage, avec le même lien.** Chaque vue Grist choisit ce qu'elle affiche (onglet *Publication*, rubrique *Affichage de cette vue Grist*) : l'**éditeur du widget** (affichage par défaut) ou la **page d'usage** (l'outil avec son en-tête et son pied de page, sans barre de réglages ; un lien *Éditer le widget*, en bas de page, rouvre l'éditeur). Après *Appliquer à cette vue*, cliquez sur *Enregistrer* en haut à droite de la vue Grist pour garder le choix. Pour avoir les deux dans un document, ajoutez deux vues Personnalisées avec la même adresse. Ce choix n'est pas une protection : les droits restent ceux du document (Partager, Permissions avancées).
 
@@ -53,6 +53,15 @@ L'équipe propose des points ; la personne qui anime les retient, les reporte ou
 
 **Limites.** Dans un widget, Grist ne transmet pas le message d'une règle refusée : l'outil affiche le motif probable de l'action refusée. Les boutons Retenir, Reporter et Écarter restent visibles pour tout le monde, car un widget ne connaît pas l'adresse de la personne connectée : c'est Grist qui refuse. Sans les colonnes `Animation_email`, la date limite n'admet plus que les propriétaires.
 
+## Émargement
+
+L'onglet *Émargement* d'une réunion sert à noter les présents pendant la séance : pour chaque personne attendue, un choix *Présent*, *Excusé* ou *Absent* (les choix de la colonne), enregistré au clic.
+
+- **Table `Presences`** : une ligne par personne et par réunion, avec une référence vers `Reunions`, une référence vers `Personnes` (ou vers `Inscriptions`, pour un événement) et une colonne de choix `Presence`. Les noms des colonnes sont libres : le widget repère les références. Sans table, l'onglet propose de la créer (il faut une table `Personnes`).
+- **Personnes attendues** : les participants et les excusés de la réunion (leurs fiches de l'annuaire, sinon les noms qui correspondent à une fiche), ou les inscriptions confirmées à la séance quand la table référence `Inscriptions` ; plus toute personne déjà émargée. Une personne venue sans être prévue s'ajoute depuis l'annuaire.
+- *Marquer « Présent » les personnes non émargées* remplit la feuille d'un clic ; il ne reste qu'à corriger les absences.
+- Le compte rendu reprend l'émargement (« Présent (8) : … ; Excusé (1) : … »). La table se compte ailleurs : taux de présence dans grist-graphique, nombre de présences d'une personne par une colonne formule de `Personnes`.
+
 ## Modèle de données
 
 | Table | Colonnes |
@@ -62,6 +71,8 @@ L'équipe propose des points ; la personne qui anime les retient, les reporte ou
 | `Decisions` | `Reunion` (référence), `Point` (référence), `Texte` |
 | Ordre du jour participatif (facultatif) | `Reunions.Fin_propositions` (date), `Reunions.Cloture_points` et `Cloture_publiques` (entiers, posés par l'outil) ; `Points.Origine` (texte), `Points.Hors_delai` (calculée) ; table `Propositions_publiques` : `Reunion`, `Titre`, `Description`, `Type`, `Duree`, `Porteur`, `Nom` (déclaré), `Envoye_le` (`NOW()` à la création), `Recevable` (calculée), `Suite` (Reprise, Écartée), `Point` (référence au point créé) ; colonnes de lien `Animation_email` (Reunions, Points, Propositions_publiques) |
 | `Actions_reunion` | `Reunion` (référence), `Point` (référence), `Intitule`, `Responsable` (texte), `Echeance` (date), `Etat` (choix) |
+| `Presences` (facultative, émargement) | une référence vers `Reunions` (`Reunion`), une référence vers `Personnes` (`Personne`) ou `Inscriptions`, `Presence` (choix : Présent, Excusé, Absent) |
+| `Visites` (facultative, statistiques) | `Moment` (posé par Grist), `Outil`, `Page`, `Contexte` (Public, Grist), `Config_visites` (réglages) |
 
 Les quatre statuts de `Points` sont utilisés par le code : ne les renommez pas. La table des actions s'appelle `Actions_reunion` pour pouvoir partager un document avec [grist-projet](https://github.com/lab17bis/grist-projet), qui a sa propre table `Actions`.
 
@@ -87,11 +98,21 @@ Les quatre statuts de `Points` sont utilisés par le code : ne les renommez pas.
 - Les propositions des collègues sont relues toutes les minutes et à la demande (bouton *Actualiser*). Une mise à jour n'interrompt jamais une saisie en cours.
 - Le dépôt ne contient jamais de données réelles, de clé, d'adresse de document Grist, de nom ni d'adresse électronique réelle.
 
+## Statistiques de visite
+
+L'onglet *Statistiques* de l'éditeur compte les affichages des pages du document : pages publiques et vues dans Grist. Il donne le nombre de visites par jour (ou par mois), les heures les plus fréquentées, le détail par page, et permet de filtrer par page et par type d'affichage.
+
+- **Mise en route, une fois par document** : *Créer le compteur de visites* ajoute une table `Visites` (moment, outil, page, contexte) et une page « Formulaire des visites », publiée ; il reste à copier le lien de ce formulaire (bouton *Copier le lien* de la page) et à le coller dans l'onglet. Tous les widgets du document partagent ensuite ce compteur.
+- **Rien d'identifiant** : ni adresse IP, ni cookie, ni identifiant, rien n'est gardé dans le navigateur. Le moment de la visite est posé par Grist à l'arrivée de la ligne. Chaque affichage passe par le formulaire publié (droit d'ajout seul) : il n'apparaît pas dans l'historique d'annulation des personnes connectées, et une personne en lecture seule est comptée.
+- **Ce qui n'est pas compté** : les robots qui se déclarent, les navigateurs pilotés par un programme, les pages jamais affichées à l'écran (onglet en arrière-plan, préchargement) et celles restées moins de 3 secondes sans aucune action. Une page compte une fois par chargement ; une personne qui revient trois fois compte trois fois.
+- **Réglages** : compter ou non les vues dans Grist ; effacer les visites de plus de 13 mois.
+- C'est un indicateur, pas une mesure exacte : un robot qui imite un navigateur peut être compté, et une ligne peut être ajoutée à la main par le lien du formulaire. Le code est commun à tous les widgets (`commun/visites.js`).
+
 ## Limites
 
 - L'outil de travail fonctionne uniquement dans Grist, avec des personnes connectées. Une page publique en lecture seule existe pour le compte rendu diffusé (voir « Page publique »).
 - Deux personnes qui modifient les notes du même point en même temps : la dernière enregistrée l'emporte.
-- Le responsable d'une action est un texte libre, pas une référence à un annuaire.
+- Le responsable d'une action est un texte libre ; la colonne de lien `Responsable_fiche` (*Réglages › Données*) le relie à l'annuaire quand le nom correspond à une fiche.
 - Aucun audit RGAA n'a été mené.
 
 ## Version stable et version en cours

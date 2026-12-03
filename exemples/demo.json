@@ -332,5 +332,37 @@
    "Suite": "",
    "Point": 0
   }
+ ],
+ "Presences": [
+  {
+   "id": 1,
+   "Reunion": 1,
+   "Personne": 2,
+   "Presence": "Présent"
+  },
+  {
+   "id": 2,
+   "Reunion": 1,
+   "Personne": 3,
+   "Presence": "Présent"
+  },
+  {
+   "id": 3,
+   "Reunion": 1,
+   "Personne": 1,
+   "Presence": "Présent"
+  },
+  {
+   "id": 4,
+   "Reunion": 1,
+   "Personne": 5,
+   "Presence": "Présent"
+  },
+  {
+   "id": 5,
+   "Reunion": 1,
+   "Personne": 4,
+   "Presence": "Excusé"
+  }
  ]
 }

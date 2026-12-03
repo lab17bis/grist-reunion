@@ -3,6 +3,11 @@
 Les adresses `/v1/` ne changent pas : chaque version ajoute ou corrige, sans retirer ce qui existe.
 
 
+## 2026-12-03 (statistiques de visite, émargement)
+- Onglet *Statistiques* dans l'éditeur : visites des pages du document (pages publiques et vues dans Grist) par jour ou par mois, par heure et par page. Compteur commun à tous les widgets (`commun/visites.js`) : une table `Visites` et un formulaire publié (droit d'ajout seul), créés d'un clic ; rien qui identifie une personne (ni adresse, ni cookie) ; robots déclarés, navigateurs pilotés et pages restées moins de 3 secondes sans action non comptés. Facultatif : sans mise en route, rien ne change.
+- Onglet *Émargement* d'une réunion : Présent, Excusé ou Absent pour chaque personne attendue (participants et excusés, ou inscriptions confirmées à la séance), enregistré au clic dans la table `Presences` ; « Marquer présent » pour tous ; ajout d'une personne venue sans être prévue ; la table se crée depuis l'onglet si elle manque. Le compte rendu reprend l'émargement.
+- README : la limite sur le responsable d'une action tenait compte d'avant les colonnes de lien ; corrigée.
+
 ## 2026-12-02 (passerelles entre outils)
 - Passerelle vers grist-projet : une action décidée dans une réunion rattachée à un projet se reporte dans le plan d'action du projet (bouton « Reporter au plan d'action du projet », colonne `Action_projet` ajoutée au premier report) ; l'action affiche ensuite l'état suivi dans le projet.
 - Passerelle depuis grist-management : les signalements escaladés et non résolus peuvent être proposés à l'ordre du jour (colonne latérale de l'ordre du jour).
