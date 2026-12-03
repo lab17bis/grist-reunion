@@ -1502,7 +1502,7 @@
       '<button type="button" class="fr-btn fr-btn--sm fr-btn--secondary" data-rn-formulaire="creer">Mettre à jour le formulaire de proposition</button>' +
       '<details class="fr-mt-2w"><summary class="fr-text--sm">Remplacer le lien du formulaire publié</summary><div class="fr-input-group fr-mt-1w"><label class="fr-label" for="rn-lien-proposition">Lien du formulaire publié</label><input class="fr-input" type="text" id="rn-lien-proposition"></div><button type="button" class="fr-btn fr-btn--sm fr-btn--secondary" data-rn-formulaire="lien">Vérifier et enregistrer</button></details>';
     if (fp.message) h += '<p class="fr-text--sm" role="status">' + esc(fp.message) + '</p>';
-    return h;
+    return '<div data-cl-hors-reglages>' + h + '</div>';
   }
   function blocParticipatif() {
     var h = '<h2 class="fr-h5 fr-mt-3w">Ordre du jour participatif</h2>' +

@@ -4,7 +4,7 @@ Les adresses `/v1/` ne changent pas : chaque version ajoute ou corrige, sans ret
 
 
 ## 2026-12-03 (formulaire de proposition guidé)
-- Réglages › Propositions sans compte : un bouton crée et publie le formulaire de proposition sur `Propositions_publiques` (questionnaire, réunion masquée et préremplie, page d'édition), puis demande de coller une fois son lien, vérifié avant d'être enregistré dans Publication. Un seul formulaire sert toutes les réunions. Plus de questionnaire à monter à la main.
+- Réglages › Propositions sans compte : un bouton crée et publie le formulaire de proposition sur `Propositions_publiques` (questionnaire, réunion masquée et préremplie, page d'édition), puis demande de coller une fois son lien, vérifié avant d'être enregistré dans Publication. Un seul formulaire sert toutes les réunions. Plus de questionnaire à monter à la main. Saisir le lien ne rend plus les réglages « non enregistrés ».
 
 
 ## 2026-12-03 (statistiques de visite, émargement)
