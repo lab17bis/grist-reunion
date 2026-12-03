@@ -1482,7 +1482,8 @@
     var tache;
     if (action === 'creer') {
       fp.message = 'Création du formulaire de proposition…';
-      tache = creerFormulairePropositionAsync().then(function (ancien) { fp.etapeLien = !ancien; return majFormulaireProposition(ancien ? 'Formulaire de proposition mis à jour.' : 'Formulaire créé et publié. Dernière étape : copiez son lien et collez-le ci-dessous.'); });
+      var prepare = publicsPrets() ? Promise.resolve() : grist.docApi.applyUserActions(actionsParticipatif(true)).then(function () { return affichagePublics(); });
+      tache = prepare.then(function () { return creerFormulairePropositionAsync(); }).then(function (ancien) { fp.etapeLien = !ancien; return majFormulaireProposition(ancien ? 'Formulaire de proposition mis à jour.' : 'Formulaire créé et publié. Dernière étape : copiez son lien et collez-le ci-dessous.'); });
     } else {
       fp.message = 'Vérification du lien…';
       tache = brancherFormulaireProposition(champ).then(function () { fp.etapeLien = false; return majFormulaireProposition('Lien enregistré : la page publique de chaque réunion propose le bouton de proposition.'); });
@@ -1515,8 +1516,9 @@
     h += '<h3 class="fr-h6 fr-mt-2w">Propositions sans compte Grist</h3>';
     if (DEMO) h += '<p class="fr-text--sm">Dans Grist, un clic crée la table <code>' + T_PUBLICS + '</code>, puis le formulaire de proposition (publié, avec son questionnaire).</p>';
     else if (publicsPrets()) h += '<p class="fr-text--sm">Table <code>' + T_PUBLICS + '</code> en place. Le formulaire de proposition écrit dans cette table, jamais dans <code>Points</code> ; un formulaire de dépôt ne touche pas à l\'ordre du jour.</p>' + etapesFormulaireProposition();
-    else h += '<p class="fr-text--sm">Crée la table <code>' + T_PUBLICS + '</code>, où un formulaire public dépose les propositions sans toucher à l\'ordre du jour (et ajoute la date limite si elle manque).</p>' +
-      '<button type="button" class="fr-btn fr-btn--sm fr-btn--secondary" data-rn-participatif="publics">Créer la table des propositions sans compte</button>';
+    else h += '<p class="fr-text--sm">Un clic crée la table <code>' + T_PUBLICS + '</code> (où un formulaire public dépose les propositions sans toucher à l\'ordre du jour, avec la date limite si elle manque), puis le formulaire de proposition publié et son questionnaire. Il restera à copier son lien, une seule fois.</p>' +
+      '<button type="button" class="fr-btn fr-btn--sm" data-rn-formulaire="creer">Créer la table et le formulaire de proposition</button>' +
+      (fp.message ? '<p class="fr-text--sm" role="status">' + esc(fp.message) + '</p>' : '');
     return h;
   }
   function tablesManquantes() {
