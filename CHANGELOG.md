@@ -3,6 +3,12 @@
 Les adresses `/v1/` ne changent pas : chaque version ajoute ou corrige, sans retirer ce qui existe.
 
 
+## 2026-12-09 (espacement et débordements)
+- Mise en page : correction d'un défaut qui collait ou faisait chevaucher les champs, cases à cocher et boutons. Dans un volet repliable (`<details>`), Chrome récent faisait déborder chaque champ de 2 rem sur son voisin ; les champs gardent maintenant leur largeur. Les cases à cocher qui se suivent, un champ suivi d'un bouton et les grilles de champs ont un espacement régulier (fichier partagé `commun/espacement.css`).
+- Écrans étroits (520 px et moins) : plus de défilement horizontal de la page ; les onglets de la barre passent sur leur propre ligne et défilent, les tableaux défilent dans leur cadre.
+- Réunion : espace sous l'en-tête d'un point (minuteur et type), tableaux d'actions contenus dans la page.
+
+
 ## 2026-12-03 (formulaire de proposition guidé)
 - Réglages › Propositions sans compte : un bouton crée et publie le formulaire de proposition sur `Propositions_publiques` (questionnaire, réunion masquée et préremplie, page d'édition), puis demande de coller une fois son lien, vérifié avant d'être enregistré dans Publication. Un seul formulaire sert toutes les réunions. Plus de questionnaire à monter à la main. Saisir le lien ne rend plus les réglages « non enregistrés ». Le même bouton crée aussi la table `Propositions_publiques` (et la date limite) si elle manque.
 

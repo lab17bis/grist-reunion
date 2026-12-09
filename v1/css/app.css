@@ -25,7 +25,9 @@ body { background: var(--background-default-grey); color: var(--text-default-gre
 .rn-cartes .fr-card { height: 100%; }
 
 .rn-form { max-width: 60rem; }
-.rn-grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 1.5rem; }
+.rn-grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1.5rem 1.5rem; }
+.rn-grille > * { margin: 0; min-width: 0; }
+.rn-grille:not(:last-child) { margin-bottom: 1.5rem; }
 .rn-grille .rn-large { grid-column: 1 / -1; }
 
 /* Ordre du jour */
@@ -56,7 +58,7 @@ body { background: var(--background-default-grey); color: var(--text-default-gre
 .rn-seance-point { border: 1px solid var(--border-default-grey); padding: 1rem 1.25rem; margin-bottom: 1.5rem; }
 .rn-seance-point.rn-actif { border: 2px solid var(--border-plain-blue-france); }
 .rn-seance-point.rn-traite { background: var(--background-alt-grey); }
-.rn-seance-point__tete { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; align-items: center; }
+.rn-seance-point__tete { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1rem; align-items: center; margin-bottom: .75rem; }
 .rn-seance-point__tete h2 { margin: 0; }
 .rn-chrono { display: flex; align-items: center; gap: .75rem; }
 .rn-chrono__temps { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-title-blue-france); }
