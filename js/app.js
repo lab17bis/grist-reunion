@@ -1052,10 +1052,10 @@
       '<button type="button" class="fr-btn fr-btn--sm fr-mt-1w" data-cp="ajouter">Ajouter ce champ</button></div>';
     return h;
   }
-  var zoneReglages = null;
+  var zonesReglages = {};
   // Les listes de valeurs sont lues dans le DOM à l'enregistrement : on les range dans le brouillon avant de redessiner.
   function redessinerReglages() {
-    if (!zoneReglages) return;
+    if (!Object.keys(zonesReglages).length) return;
     LISTES_REGLABLES.forEach(function (l) {
       var n = document.getElementById('rg-' + l[0]); if (!n) return;
       brouillonReglages.listes = brouillonReglages.listes || {};
@@ -1063,10 +1063,10 @@
       if (v.length) brouillonReglages.listes[l[0]] = v;
     });
     var d = document.getElementById('rg-duree'); if (d) brouillonReglages.dureeDefaut = num(d.value) || 10;
-    zoneReglages.innerHTML = reglagesPropres();
+    Object.keys(zonesReglages).forEach(function (i) { zonesReglages[i].innerHTML = RENDUS_REGLAGES[i](); });
   }
-  function brancherReglages(zone) {
-    zoneReglages = zone;
+  function brancherReglages(zone, quoi) {
+    zonesReglages[quoi || 'reglages'] = zone;
     if (zone.__brancheRN) return;
     zone.__brancheRN = true;
     zone.addEventListener('change', function (e) {
@@ -1120,16 +1120,24 @@
 
   function reglagesPropres() {
     var b = brouillonReglages; b.listes = b.listes || {};
-    var h = '<div class="cl-panneau"><p class="fr-text--sm">Réservé aux propriétaires du document. Les réglages sont enregistrés dans la description de la colonne <code>' + NOM_COLONNE_CONFIG + '</code> de la table Reunions.</p>' +
-      '<h2 class="fr-h5">Listes de valeurs</h2><p class="fr-text--sm">Une valeur par ligne. Les listes de choix des colonnes Grist sont mises à jour à l\'enregistrement. La première étape d\'une réunion est celle des réunions nouvelles.</p>';
+    return '<div class="cl-panneau"><p class="fr-text--sm">Réservé aux propriétaires du document. Les réglages sont enregistrés dans la description de la colonne <code>' + NOM_COLONNE_CONFIG + '</code> de la table Reunions. Les autres sous-onglets règlent l\'ordre du jour, la fiche d\'une réunion et les listes de valeurs.</p>' +
+      '<h2 class="fr-h5">Autres réglages</h2>' + champ('rg-duree', 'Durée proposée par défaut pour un point (minutes)', b.dureeDefaut || 10, { type: 'number', attrs: 'min="1"' }) +
+      (window.DemoLab ? window.DemoLab.section(b.demonstration) : '') + '</div>';
+  }
+  // Sous-onglets des réglages.
+  function reglagesOrdre() { return '<div class="cl-panneau">' + blocParticipatif() + '</div>'; }
+  function reglagesFiche() { return '<div class="cl-panneau">' + blocChampsPerso() + '</div>'; }
+  function reglagesListes() {
+    var b = brouillonReglages; b.listes = b.listes || {};
+    var h = '<div class="cl-panneau"><h2 class="fr-h5">Listes de valeurs</h2><p class="fr-text--sm">Une valeur par ligne. Les listes de choix des colonnes Grist sont mises à jour à l\'enregistrement. La première étape d\'une réunion est celle des réunions nouvelles.</p>';
     LISTES_REGLABLES.forEach(function (l) {
       h += '<div class="fr-input-group"><label class="fr-label" for="rg-' + l[0] + '">' + esc(l[1]) + '<span class="fr-hint-text">Colonne ' + l[2] + '.' + l[3] + '</span></label>' +
         '<textarea class="fr-input" rows="4" id="rg-' + l[0] + '">' + esc((b.listes[l[0]] && b.listes[l[0]].length ? b.listes[l[0]] : DEFAUTS[l[0]]).join('\n')) + '</textarea></div>';
     });
-    h += '<h2 class="fr-h5 fr-mt-3w">Autres réglages</h2>' + champ('rg-duree', 'Durée proposée par défaut pour un point (minutes)', b.dureeDefaut || 10, { type: 'number', attrs: 'min="1"' }) + blocParticipatif() + blocChampsPerso() + '</div>';
-    h += window.DemoLab ? window.DemoLab.section(b.demonstration) : '';
-    return h;
+    return h + '</div>';
   }
+  var RENDUS_REGLAGES = { reglages: reglagesPropres, ordre: reglagesOrdre, fiche: reglagesFiche, listes: reglagesListes };
+  function rafraichirReglages() { if (configLab) Object.keys(RENDUS_REGLAGES).forEach(function (i) { configLab.rafraichir(i); }); }
   // Réglages › Données (commun/donnees.js) : tables partagées, règles d'accès proposées, colonnes de lien.
   // Rien n'est modifié sans un clic d'un propriétaire.
   var PARTAGE = [['Reunions', 'suivi de projets (rendez-vous d\'un projet, colonne Projet)', 'réunions'],
@@ -1226,7 +1234,10 @@
       vue: { libelle: 'Réunions', element: app },
       ongletInitial: route().vue === 'reglages' ? 'reglages' : 'vue',
       page: brouillonReglages.page,
-      onglets: [{ id: 'reglages', libelle: 'Général', rendre: function (zone) { zone.innerHTML = reglagesPropres(); brancherReglages(zone); } },
+      onglets: [{ id: 'reglages', libelle: 'Général', rendre: function (zone) { zone.innerHTML = reglagesPropres(); brancherReglages(zone, 'reglages'); } },
+        { id: 'ordre', libelle: 'Ordre du jour', rendre: function (zone) { zone.innerHTML = reglagesOrdre(); brancherReglages(zone, 'ordre'); } },
+        { id: 'fiche', libelle: 'Fiche réunion', rendre: function (zone) { zone.innerHTML = reglagesFiche(); brancherReglages(zone, 'fiche'); } },
+        { id: 'listes', libelle: 'Listes', rendre: function (zone) { zone.innerHTML = reglagesListes(); brancherReglages(zone, 'listes'); } },
         { id: 'donnees', libelle: 'Données', rendre: rendreDonnees }],
       // Aperçu réel : l'outil lui-même s'affiche sous l'en-tête, avec les listes en cours de saisie (même non enregistrées).
       surApercu: function (ouvert) {
@@ -1358,7 +1369,7 @@
     if (!a.length) return;
     appliquerDoc(a).then(function () { return avecPublics ? affichagePublics() : null; }).then(function () { return charger(); }).then(function () {
       if (configLab) { configLab.message('success', avecPublics ? 'Table ' + T_PUBLICS + ' créée. Publiez le questionnaire de proposition sur cette table, puis posez les règles d\'accès (Réglages › Données).' :
-        'Date limite des propositions ajoutée : réglez-la dans les informations de chaque réunion. Posez ensuite les règles d\'accès (Réglages › Données).'); configLab.rafraichir('reglages'); }
+        'Date limite des propositions ajoutée : réglez-la dans les informations de chaque réunion. Posez ensuite les règles d\'accès (Réglages › Données).'); rafraichirReglages(); }
       rendre();
     }).catch(function (err) {
       if (configLab) configLab.message('error', 'Ajout impossible : seuls les propriétaires du document peuvent ajouter des colonnes et des tables. (' + ((err && err.message) || err) + ')');
@@ -1483,7 +1494,7 @@
   }
   function majFormulaireProposition(msg) {
     fp.message = msg || null;
-    return charger().then(function () { if (configLab) configLab.rafraichir('reglages'); rendre(); });
+    return charger().then(function () { if (configLab) rafraichirReglages(); rendre(); });
   }
   function actionFormulaireProposition(action, champ) {
     var tache;
@@ -1495,7 +1506,7 @@
       fp.message = 'Vérification du lien…';
       tache = brancherFormulaireProposition(champ).then(function () { fp.etapeLien = false; return majFormulaireProposition('Lien enregistré : la page publique de chaque réunion propose le bouton de proposition.'); });
     }
-    if (configLab) configLab.rafraichir('reglages');
+    if (configLab) rafraichirReglages();
     tache.catch(function (err) { return majFormulaireProposition((action === 'creer' ? 'Création impossible : ' : 'Lien refusé : ') + ((err && err.message) || err) + ' (réservé aux propriétaires du document).'); });
   }
   function etapesFormulaireProposition() {
