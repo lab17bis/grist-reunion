@@ -11,6 +11,8 @@
  */
 (function () {
   'use strict';
+  // Écritures dans Grist : passent par le lot commun, qui remplace l'identité de la personne connectée dans un document de démonstration.
+  function appliquerDoc(a) { return window.DemoLab ? window.DemoLab.appliquer(a) : grist.docApi.applyUserActions(a); }
 
   // ---------------------------------------------------------------------------
   // Référentiels par défaut (remplaçables dans les réglages)
@@ -49,6 +51,7 @@
 
   function appliquerReglages(r) {
     reglages = r || {};
+    if (window.DemoLab) window.DemoLab.regler(!DEMO && reglages.demonstration === true);
     var l = reglages.listes || {};
     Object.keys(DEFAUTS).forEach(function (k) { L[k] = Array.isArray(l[k]) && l[k].length ? l[k] : DEFAUTS[k]; });
     DUREE_DEFAUT = Number(reglages.dureeDefaut) > 0 ? Number(reglages.dureeDefaut) : 10;
@@ -198,7 +201,7 @@
       }
       if (Object.keys(champs).length) { acts.push(['UpdateRecord', 'Reunions', r.id, champs]); Object.assign(r, champs); }
     });
-    if (acts.length) grist.docApi.applyUserActions(acts).catch(function () { /* sans droit : le gel attendra l'animation */ });
+    if (acts.length) appliquerDoc(acts).catch(function () { /* sans droit : le gel attendra l'animation */ });
   }
   function propositionsOuvertes(r) { var fin = num(r && r.Fin_propositions); return !fin || aujourdhui() <= fin; }
   function propositionsPubliques(rid) {
@@ -249,7 +252,7 @@
   // ---------------------------------------------------------------------------
 
   function ecrire(actions) {
-    if (!DEMO) return grist.docApi.applyUserActions(actions);
+    if (!DEMO) return appliquerDoc(actions);
     var ret = [];
     actions.forEach(function (a) {
       var t = a[1];
@@ -322,7 +325,9 @@
       }).join('') + '<li class="rn-nav__config"><a class="fr-btn fr-btn--tertiary" href="#/reglages">Configurer</a></li></ul></nav>';
   }
 
-  function blocAlerte() {
+  // Bandeau du document de démonstration, puis l'alerte en cours.
+  function blocAlerte() { return (window.DemoLab ? window.DemoLab.bandeau() : '') + blocAlerteSeule(); }
+  function blocAlerteSeule() {
     if (!etat.alerte) return '';
     return '<div class="fr-alert fr-alert--sm fr-alert--' + etat.alerte.type + ' rn-alerte" role="' + (etat.alerte.type === 'error' ? 'alert' : 'status') + '"><p>' + esc(etat.alerte.texte) + '</p></div>';
   }
@@ -464,8 +469,8 @@
     var p = personneUnique(a.Responsable);
     if (p && aColonne('Actions', 'Responsable')) champs.Responsable = p.id;
     var avant = aColonne(T_ACTIONS, 'Action_projet') ? Promise.resolve() :
-      grist.docApi.applyUserActions([['AddColumn', T_ACTIONS, 'Action_projet', { type: 'Ref:Actions', label: 'Action_projet' }]]).then(function () { return afficherIntitule(); });
-    avant.then(function () { return grist.docApi.applyUserActions([['AddRecord', 'Actions', null, champs]]); }).then(function (res) {
+      appliquerDoc([['AddColumn', T_ACTIONS, 'Action_projet', { type: 'Ref:Actions', label: 'Action_projet' }]]).then(function () { return afficherIntitule(); });
+    avant.then(function () { return appliquerDoc([['AddRecord', 'Actions', null, champs]]); }).then(function (res) {
       var nid = res && res.retValues ? res.retValues[res.retValues.length - 1] : null;
       return executer([['UpdateRecord', T_ACTIONS, aid, { Action_projet: nid }]], 'Action reportée dans le plan d\'action du projet' + (p ? '' : a.Responsable ? ' (responsable à choisir dans le projet : le nom ne correspond pas à une seule fiche de l\'annuaire)' : '') + '.');
     }).catch(function (err) { refus(err, 'Le plan d\'action du projet n\'accepte que les personnes qui y contribuent.'); });
@@ -496,7 +501,7 @@
       meta.tables = lignesDepuisColonnes(m[0]); meta.colonnes = lignesDepuisColonnes(m[1]);
       var col = function (t, c) { var tb = meta.tables.filter(function (x) { return x.tableId === t; })[0]; return tb && meta.colonnes.filter(function (x) { return x.parentId === tb.id && x.colId === c; })[0]; };
       var c = col(T_ACTIONS, 'Action_projet'), v = col('Actions', 'Intitule');
-      return c && v ? grist.docApi.applyUserActions([['ModifyColumn', T_ACTIONS, 'Action_projet', { visibleCol: v.id }], ['SetDisplayFormula', T_ACTIONS, null, c.id, '$Action_projet.Intitule']]) : null;
+      return c && v ? appliquerDoc([['ModifyColumn', T_ACTIONS, 'Action_projet', { visibleCol: v.id }], ['SetDisplayFormula', T_ACTIONS, null, c.id, '$Action_projet.Intitule']]) : null;
     }).catch(function () { return null; });
   }
   function champProjetLie(p, b, a) {
@@ -822,7 +827,7 @@
     var acts = [['AddTable', 'Presences', [
       { id: 'Reunion', type: 'Ref:Reunions', label: 'Réunion' }, { id: 'Personne', type: 'Ref:Personnes', label: 'Personne' },
       { id: 'Presence', type: 'Choice', label: 'Présence', widgetOptions: JSON.stringify({ choices: ['Présent', 'Excusé', 'Absent'] }) }]]];
-    grist.docApi.applyUserActions(acts).then(function () {
+    appliquerDoc(acts).then(function () {
       return Promise.all([grist.docApi.fetchTable('_grist_Tables'), grist.docApi.fetchTable('_grist_Tables_column')]);
     }).then(function (m) {
       var tables = lignesDepuisColonnes(m[0]), cols = lignesDepuisColonnes(m[1]);
@@ -830,7 +835,7 @@
       var aff = [];
       if (id('Reunions', 'Titre')) aff.push(['ModifyColumn', 'Presences', 'Reunion', { visibleCol: id('Reunions', 'Titre') }], ['SetDisplayFormula', 'Presences', null, id('Presences', 'Reunion'), '$Reunion.Titre']);
       if (id('Personnes', 'Nom')) aff.push(['ModifyColumn', 'Presences', 'Personne', { visibleCol: id('Personnes', 'Nom') }], ['SetDisplayFormula', 'Presences', null, id('Presences', 'Personne'), '$Personne.Nom']);
-      return aff.length ? grist.docApi.applyUserActions(aff) : null;
+      return aff.length ? appliquerDoc(aff) : null;
     }).then(function () { etat.alerte = { type: 'success', texte: 'Table des présences créée.' }; return charger(); }).then(rendre)
       .catch(function (err) { refus(err, 'Il faut être propriétaire du document pour créer une table.'); });
   }
@@ -1122,6 +1127,7 @@
         '<textarea class="fr-input" rows="4" id="rg-' + l[0] + '">' + esc((b.listes[l[0]] && b.listes[l[0]].length ? b.listes[l[0]] : DEFAUTS[l[0]]).join('\n')) + '</textarea></div>';
     });
     h += '<h2 class="fr-h5 fr-mt-3w">Autres réglages</h2>' + champ('rg-duree', 'Durée proposée par défaut pour un point (minutes)', b.dureeDefaut || 10, { type: 'number', attrs: 'min="1"' }) + blocParticipatif() + blocChampsPerso() + '</div>';
+    h += window.DemoLab ? window.DemoLab.section(b.demonstration) : '';
     return h;
   }
   // Réglages › Données (commun/donnees.js) : tables partagées, règles d'accès proposées, colonnes de lien.
@@ -1257,6 +1263,7 @@
       if (!v.length || v.join('|') === DEFAUTS[l[0]].join('|')) delete b.listes[l[0]]; else b.listes[l[0]] = v;
     });
     b.dureeDefaut = num(document.getElementById('rg-duree').value) || 10;
+    if (window.DemoLab) window.DemoLab.lire(b);
     var actions = colonnesChampsPerso(b);
     if (!meta.colConfig) actions.push(['AddColumn', 'Reunions', NOM_COLONNE_CONFIG, { type: 'Text', label: NOM_COLONNE_CONFIG }]);
     actions.push(['ModifyColumn', 'Reunions', NOM_COLONNE_CONFIG, { description: JSON.stringify(b) }]);
@@ -1269,7 +1276,7 @@
       o.choices = liste;
       actions.push(['ModifyColumn', l[2], l[3], { widgetOptions: JSON.stringify(o) }]);
     });
-    grist.docApi.applyUserActions(actions).then(function () {
+    appliquerDoc(actions).then(function () {
       return Promise.all([grist.docApi.fetchTable('_grist_Tables'), grist.docApi.fetchTable('_grist_Tables_column')]).then(function (m) { meta.tables = lignesDepuisColonnes(m[0]); meta.colonnes = lignesDepuisColonnes(m[1]); });
     }).then(function () {
       meta.colConfig = true; appliquerReglages(b);
@@ -1342,14 +1349,14 @@
         var c = col(r[0], r[1]), v = col(r[2], r[3]);
         if (c && v && !c.visibleCol) { aff.push(['ModifyColumn', r[0], r[1], { visibleCol: v.id }]); aff.push(['SetDisplayFormula', r[0], null, c.id, '$' + r[1] + '.' + r[3]]); }
       });
-      return aff.length ? grist.docApi.applyUserActions(aff) : null;
+      return aff.length ? appliquerDoc(aff) : null;
     });
   }
   function installerParticipatif(avecPublics) {
     if (DEMO) { if (configLab) configLab.message('info', 'Mode démonstration : dans Grist, ce bouton ajoute les colonnes et la table au document.'); return; }
     var a = actionsParticipatif(avecPublics);
     if (!a.length) return;
-    grist.docApi.applyUserActions(a).then(function () { return avecPublics ? affichagePublics() : null; }).then(function () { return charger(); }).then(function () {
+    appliquerDoc(a).then(function () { return avecPublics ? affichagePublics() : null; }).then(function () { return charger(); }).then(function () {
       if (configLab) { configLab.message('success', avecPublics ? 'Table ' + T_PUBLICS + ' créée. Publiez le questionnaire de proposition sur cette table, puis posez les règles d\'accès (Réglages › Données).' :
         'Date limite des propositions ajoutée : réglez-la dans les informations de chaque réunion. Posez ensuite les règles d\'accès (Réglages › Données).'); configLab.rafraichir('reglages'); }
       rendre();
@@ -1482,7 +1489,7 @@
     var tache;
     if (action === 'creer') {
       fp.message = 'Création du formulaire de proposition…';
-      var prepare = publicsPrets() ? Promise.resolve() : grist.docApi.applyUserActions(actionsParticipatif(true)).then(function () { return affichagePublics(); });
+      var prepare = publicsPrets() ? Promise.resolve() : appliquerDoc(actionsParticipatif(true)).then(function () { return affichagePublics(); });
       tache = prepare.then(function () { return creerFormulairePropositionAsync(); }).then(function (ancien) { fp.etapeLien = !ancien; return majFormulaireProposition(ancien ? 'Formulaire de proposition mis à jour.' : 'Formulaire créé et publié. Dernière étape : copiez son lien et collez-le ci-dessous.'); });
     } else {
       fp.message = 'Vérification du lien…';
@@ -1553,7 +1560,7 @@
   function completerColonnes() {
     var a = actionsColonnesManquantes();
     if (!a.length) return;
-    grist.docApi.applyUserActions(a).then(function () {
+    appliquerDoc(a).then(function () {
       etat.alerte = { type: 'success', texte: a.length + ' colonne(s) ajoutée(s).' };
       return charger();
     }).then(rendre).catch(function (err) {
@@ -1581,7 +1588,7 @@
     // Date limite des propositions : colonnes ajoutées après la création des tables (la formule Hors_delai lit Reunions).
     var sp = schemaParticipatif();
     Object.keys(sp).forEach(function (t) { sp[t].forEach(function (c) { if (tablesManquantes().indexOf(t) >= 0 || !aColonne(t, c[0])) actions.push(['AddColumn', t, c[0], Object.assign({}, c[1])]); }); });
-    return grist.docApi.applyUserActions(actions).then(function () {
+    return appliquerDoc(actions).then(function () {
       // Les références affichent un libellé lisible plutôt qu'un numéro.
       return Promise.all([grist.docApi.fetchTable('_grist_Tables'), grist.docApi.fetchTable('_grist_Tables_column')]).then(function (m) {
         var tabs = lignesDepuisColonnes(m[0]), cols = lignesDepuisColonnes(m[1]);
@@ -1595,7 +1602,7 @@
             aff.push(['SetDisplayFormula', r[0], null, c.id, '$' + r[1] + '.' + r[3]]);
           }
         });
-        return aff.length ? grist.docApi.applyUserActions(aff) : null;
+        return aff.length ? appliquerDoc(aff) : null;
       });
     }).then(function () {
       return avecExemple ? fetch('exemples/demo.json').then(function (r) { return r.json(); }).then(function (json) {
@@ -1615,7 +1622,7 @@
           });
           ex.push(['BulkAddRecord', t, lignes.map(function (l) { return l.id; }), cols]);
         });
-        return grist.docApi.applyUserActions(ex);
+        return appliquerDoc(ex);
       }) : null;
     }).then(function () {
       etat.alerte = { type: 'success', texte: 'Outil installé.' + (avecExemple ? ' L\'exemple fictif est chargé : supprimez ses lignes quand vous voulez.' : '') + ' Les règles d\'accès proposées sont posées en même temps : vérifiez-les dans Réglages › Données.' };

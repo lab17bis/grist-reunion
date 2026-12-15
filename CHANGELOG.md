@@ -3,6 +3,10 @@
 Les adresses `/v1/` ne changent pas : chaque version ajoute ou corrige, sans retirer ce qui existe.
 
 
+## 2026-12-15 (document de démonstration)
+- Réglage *Document de démonstration* (Réglages › Général) : quand il est coché, les lignes ajoutées par le widget portent une identité fictive (`demonstration@exemple.fr`, « Démonstration ») au lieu de l'adresse et du nom de la personne connectée. Un bandeau le rappelle. Décoché par défaut : rien ne change dans les documents existants. Même réglage et même bandeau que grist-projet, grist-annuaire et grist-consultation.
+- Toutes les écritures passent par le lot commun (`commun/demonstration.js`), qui lit dans le document les colonnes remplies à la création avec la personne connectée.
+
 ## 2026-12-09 (espacement et débordements)
 - Mise en page : correction d'un défaut qui collait ou faisait chevaucher les champs, cases à cocher et boutons. Dans un volet repliable (`<details>`), Chrome récent faisait déborder chaque champ de 2 rem sur son voisin ; les champs gardent maintenant leur largeur. Les cases à cocher qui se suivent, un champ suivi d'un bouton et les grilles de champs ont un espacement régulier (fichier partagé `commun/espacement.css`).
 - Écrans étroits (520 px et moins) : plus de défilement horizontal de la page ; les onglets de la barre passent sur leur propre ligne et défilent, les tableaux défilent dans leur cadre.

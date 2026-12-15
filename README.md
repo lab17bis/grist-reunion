@@ -37,6 +37,8 @@ Les réglages sont enregistrés en JSON dans la **description de la colonne `Con
 
 La section *Champs supplémentaires des réunions* permet d'ajouter ses propres champs à la fiche d'une réunion (texte court ou long, choix dans une liste, date, nombre ; obligatoires ou non). Chaque champ devient une colonne de la table `Reunions`, créée à l'enregistrement des réglages ; il apparaît dans le formulaire de la réunion et dans le compte rendu. Retirer un champ des réglages ne supprime ni la colonne ni ses données.
 
+**Document de démonstration.** Dans *Réglages › Général*, la case *Ce document sert de démonstration* sert aux documents montrés à d'autres : les lignes que vous ajoutez portent une identité fictive (`demonstration@exemple.fr`, « Démonstration ») au lieu de votre adresse et de votre nom, dans toutes les colonnes que Grist remplit avec la personne connectée. Un bandeau le rappelle. Décochée par défaut. Ne la cochez pas pour un usage réel. Fichier partagé `commun/demonstration.js`.
+
 ## Ordre du jour participatif
 
 L'équipe propose des points ; la personne qui anime les retient, les reporte ou les écarte. Trois compléments facultatifs, à activer dans *Réglages › Général* puis *Réglages › Données* (un propriétaire du document) :
