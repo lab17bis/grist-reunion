@@ -55,7 +55,7 @@
     var l = reglages.listes || {};
     Object.keys(DEFAUTS).forEach(function (k) { L[k] = Array.isArray(l[k]) && l[k].length ? l[k] : DEFAUTS[k]; });
     DUREE_DEFAUT = Number(reglages.dureeDefaut) > 0 ? Number(reglages.dureeDefaut) : 10;
-    var page = Object.assign({ marque: '', titre: 'Réunions', pied: { accessibilite: '' } }, reglages.page || {});
+    var page = Object.assign({ marque: 'République\nfrançaise', titre: 'Réunions', pied: { accessibilite: '' } }, reglages.page || {});
     if (window.PageDSFR) {
       var cible = window.PageDSFR.appliquer(page, { entete: document.getElementById('entete'), pied: document.getElementById('pied'), accueil: '#/' });
       cible.entete.id = 'entete';
@@ -1220,7 +1220,7 @@
     var z = document.getElementById('rn-coque');
     if (configLab || !z || !window.ConfigLab) return;
     brouillonReglages = JSON.parse(JSON.stringify(reglages || {}));
-    brouillonReglages.page = brouillonReglages.page || { marque: '', titre: 'Réunions', pied: { accessibilite: '' } };
+    brouillonReglages.page = brouillonReglages.page || { marque: 'République\nfrançaise', titre: 'Réunions', pied: { accessibilite: '' } };
     configLab = window.ConfigLab.monter(z, {
       nom: 'Widget réunion',
       vue: { libelle: 'Réunions', element: app },
