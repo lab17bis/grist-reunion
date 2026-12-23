@@ -549,7 +549,9 @@
     });
     var h = navigation('') + '<div class="rn-titre-ligne rn-ecran"><div><h1 class="fr-h3">' + esc(r.Titre || 'Réunion sans titre') + '</h1>' +
       '<p class="rn-meta">' + esc(dateTexte(r.Date, true)) + (r.Heure ? ' à ' + esc(r.Heure) : '') + (r.Lieu ? ' · ' + esc(r.Lieu) : '') + '</p>' +
-      '<ul class="rn-badges"><li>' + badge(statut, COULEUR_STATUT[statut]) + '</li>' + (r.Instance ? '<li>' + badge(r.Instance) + '</li>' : '') + '</ul></div>' +
+      '<ul class="rn-badges"><li>' + badge(statut, COULEUR_STATUT[statut]) + '</li>' + (r.Instance ? '<li>' + badge(r.Instance) + '</li>' : '') + '</ul>' +
+      '<div class="lab-gestes rn-gestes">' + (r.Date ? '<button type="button" class="fr-btn fr-btn--sm fr-btn--tertiary fr-icon-calendar-line fr-btn--icon-left" data-agenda="' + r.id + '">Ajouter à mon agenda</button>' : '') +
+      window.ExportLab.bouton('reunion', { imprimer: 'Compte rendu (PDF)', csv: actionsDe(r.id).length ? 'Actions (CSV)' : false, copier: 'Copier le compte rendu' }, { petit: true, gauche: true }) + '</div></div>' +
       '<div class="rn-statut">' + select('r-statut', 'Étape', statut, L.statutsReunion, 'data-statut="' + r.id + '"') + '</div></div>' +
       window.NavLab.onglets(liens, { libelle: 'Sections de la réunion', id: 'rn-o', classe: 'rn-onglets rn-ecran' });
     var contenu = onglet === 'seance' ? ongletSeance(r) : onglet === 'cr' ? ongletCompteRendu(r) : onglet === 'emargement' ? ongletEmargement(r) : onglet === 'infos' ? ongletInfos(r) : ongletOrdre(r);
@@ -883,10 +885,7 @@
   function ongletCompteRendu(r) {
     var retenus = pointsDe(r.id, 'Retenu');
     var acts = actionsDe(r.id);
-    var h = '<div class="rn-ecran rn-outils-cr"><ul class="fr-btns-group fr-btns-group--inline-md fr-btns-group--sm fr-btns-group--icon-left">' +
-      '<li><button type="button" class="fr-btn fr-icon-printer-line fr-btn--icon-left" data-action="imprimer">Imprimer ou enregistrer en PDF</button></li>' +
-      '<li><button type="button" class="fr-btn fr-btn--secondary fr-icon-file-text-line fr-btn--icon-left" data-action="copier-cr" data-reunion="' + r.id + '">Copier le texte</button></li>' +
-      (r.Statut !== 'Compte rendu diffusé' ? '<li><button type="button" class="fr-btn fr-btn--tertiary" data-diffuser="' + r.id + '">Marquer comme diffusé</button></li>' : '') + '</ul></div>';
+    var h = r.Statut !== 'Compte rendu diffusé' ? '<p class="rn-ecran rn-outils-cr"><button type="button" class="fr-btn fr-btn--sm fr-btn--secondary" data-diffuser="' + r.id + '">Marquer comme diffusé</button></p>' : '';
     h += '<article class="rn-cr"><h2 class="fr-h4">Compte rendu – ' + esc(r.Titre) + '</h2>' +
       '<dl class="rn-cr__infos"><div><dt>Date</dt><dd>' + esc(dateTexte(r.Date, true)) + (r.Heure ? ' à ' + esc(r.Heure) : '') + '</dd></div>' +
       (r.Lieu ? '<div><dt>Lieu</dt><dd>' + esc(r.Lieu) + '</dd></div>' : '') +
@@ -915,6 +914,43 @@
     h += '</article>';
     h += '<div class="rn-ecran fr-mt-4w"><a class="fr-btn fr-btn--secondary fr-icon-calendar-line fr-btn--icon-left" href="#/nouvelle/' + r.id + '">Préparer la réunion suivante</a></div>';
     return h;
+  }
+
+  // Exports d'une réunion, sur tous ses onglets.
+  function reunionOuverte() { return idx.Reunions[route().id]; }
+  window.ExportLab.definir('reunion', {
+    csv: function () {
+      var r = reunionOuverte();
+      return window.ExportLab.csv('actions ' + (r.Titre || 'reunion'), [['Action', 'Responsable', 'Échéance', 'État']].concat(actionsDe(r.id).map(function (a) { return [a.Intitule || '', a.Responsable || '', dateTexte(a.Echeance), a.Etat || L.etatsAction[0]]; })));
+    },
+    copier: function () { return window.ExportLab.copier(texteCompteRendu(reunionOuverte())).then(function () { return 'Compte rendu copié.'; }); },
+    imprimer: function () {
+      var r = reunionOuverte();
+      if (route().onglet === 'cr') { window.print(); return; }
+      // Le compte rendu s'affiche d'abord, puis la fenêtre d'impression s'ouvre.
+      location.hash = '#/reunion/' + r.id + '/cr';
+      return new Promise(function (ok) { setTimeout(function () { window.print(); ok(''); }, 300); });
+    }
+  });
+
+  // Fichier d'agenda (format iCalendar, lu par les agendas courants) : titre, date, lieu et objectif. Aucun nom de participant.
+  function ajouterAgenda(r) {
+    function texte(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
+    function deux(n) { return String(n).padStart(2, '0'); }
+    function jour(d) { return d.getUTCFullYear() + deux(d.getUTCMonth() + 1) + deux(d.getUTCDate()); }
+    function moment(sec) { var d = new Date(sec * 1000); return jour(d) + 'T' + deux(d.getUTCHours()) + deux(d.getUTCMinutes()) + '00'; }
+    // Une ligne dépasse rarement 75 octets : au-delà, le format demande de la replier.
+    function plier(l) { var o = [], c = '', n = 0; Array.from(l).forEach(function (x) { var t = new TextEncoder().encode(x).length; if (n + t > 73) { o.push(c); c = ' '; n = 1; } c += x; n += t; }); o.push(c); return o.join('\r\n'); }
+    var min = heureVersMinutes(r.Heure), lignes = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//grist-reunion//FR', 'BEGIN:VEVENT',
+      'UID:reunion-' + r.id + '-' + r.Date + '@grist-reunion', 'DTSTAMP:' + moment(Math.floor(Date.now() / 1000)) + 'Z'];
+    // Heure locale, sans fuseau : la réunion s'affiche à l'heure écrite dans sa fiche.
+    if (min === null) lignes.push('DTSTART;VALUE=DATE:' + jour(new Date(r.Date * 1000)), 'DTEND;VALUE=DATE:' + jour(new Date((r.Date + 86400) * 1000)));
+    else lignes.push('DTSTART:' + moment(r.Date + min * 60), 'DTEND:' + moment(r.Date + (min + (num(r.Duree_prevue) || 60)) * 60));
+    lignes.push('SUMMARY:' + texte(r.Titre || 'Réunion'));
+    if (r.Lieu) lignes.push('LOCATION:' + texte(r.Lieu));
+    if (r.Objectif) lignes.push('DESCRIPTION:' + texte(r.Objectif));
+    lignes.push('END:VEVENT', 'END:VCALENDAR');
+    window.ExportLab.fichier(window.ExportLab.nomFichier(r.Titre || 'reunion') + '.ics', lignes.map(plier).join('\r\n') + '\r\n', 'text/calendar;charset=utf-8');
   }
 
   function texteCompteRendu(r) {
@@ -1690,15 +1726,8 @@
     if (!el) return;
     var a = el.getAttribute('data-action');
     if (a === 'voir-passees') { etat.passees = !etat.passees; rendre(); return; }
-    if (a === 'imprimer') { window.print(); return; }
+    if (el.hasAttribute('data-agenda')) { ajouterAgenda(idx.Reunions[num(el.getAttribute('data-agenda'))]); return; }
     if (a === 'completer-colonnes') { el.disabled = true; completerColonnes(); return; }
-    if (a === 'copier-cr') {
-      var texte = texteCompteRendu(idx.Reunions[num(el.getAttribute('data-reunion'))]);
-      (navigator.clipboard ? navigator.clipboard.writeText(texte) : Promise.reject()).then(function () {
-        etat.alerte = { type: 'success', texte: 'Texte du compte rendu copié : collez-le dans un courriel ou un document.' }; rendre();
-      }).catch(function () { etat.alerte = { type: 'error', texte: 'Copie impossible depuis ce navigateur. Utilisez « Imprimer ou enregistrer en PDF ».' }; rendre(); });
-      return;
-    }
     if (a === 'copier-lien-proposition') {
       var lien = el.getAttribute('data-lien');
       (navigator.clipboard ? navigator.clipboard.writeText(lien) : Promise.reject()).then(function () {

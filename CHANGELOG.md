@@ -5,6 +5,10 @@ Les adresses `/v1/` ne changent pas : chaque version ajoute ou corrige, sans ret
 
 ## En essai (adresse sans numéro, pas encore dans v1)
 
+- « Ajouter à mon agenda » : fichier .ics avec le titre, la date, le lieu et l'objectif, sans nom de participant.
+- Bouton « Exporter », le même dans tous les widgets : tableau (CSV), image, impression ou PDF, copie. Les fichiers sont fabriqués dans le navigateur, avec les filtres en cours.
+- Pied de page : liens obligatoires (mentions légales, données personnelles, cookies) et déclaration d'accessibilité à renseigner dans « En-tête et pied » ; la déclaration suit le modèle officiel et s'affiche depuis la mention du pied de page. L'onglet Publication signale ce qui manque pour une page publique.
+- Volets dépliants : présentation de l'accordéon du DSFR.
 - Navigation principale et onglets du DSFR, sur une seule ligne, y compris sur téléphone ; les onglets s'utilisent avec les flèches du clavier et commencent sur la même ligne gauche que le titre.
 - Éditeur : la barre et ses rubriques suivent le DSFR (navigation principale, puis onglets posés sur le panneau) ; « Enregistrer » est centré dans sa ligne ; sur un écran étroit, la navigation passe dessous et défile.
 - Téléphone : la page d'une réunion tient dans l'écran ; les boutons d'un point passent sous son titre.
