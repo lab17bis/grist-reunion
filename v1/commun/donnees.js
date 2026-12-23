@@ -93,6 +93,8 @@
 
   function lire() {
     return Promise.all([grist.docApi.fetchTable("_grist_ACLResources"), grist.docApi.fetchTable("_grist_ACLRules")]).then(function (m) {
+      // Grist renvoie des tables vides (sans erreur) aux personnes qui ne sont pas propriétaires : un document a toujours une règle par défaut.
+      if (!(m[1].id || []).length) return { illisible: true };
       return { res: lignes(m[0]), regles: lignes(m[1]) };
     }).catch(function () { return { illisible: true }; });
   }

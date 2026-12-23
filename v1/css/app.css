@@ -7,7 +7,6 @@ body { background: var(--background-default-grey); color: var(--text-default-gre
 .rn-evitement { position: absolute; left: -999px; }
 .rn-evitement:focus { left: 1rem; top: .5rem; z-index: 10; background: var(--background-default-grey); }
 
-.rn-nav { margin-bottom: 1rem; }
 .rn-titre-ligne { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; }
 .rn-titre-ligne h1 { margin-bottom: .25rem; }
 .rn-meta { color: var(--text-mention-grey); font-size: .875rem; margin-bottom: .5rem; }
@@ -16,11 +15,12 @@ body { background: var(--background-default-grey); color: var(--text-default-gre
 .rn-alerte { margin-bottom: 1rem; }
 .rn-badges { display: flex; flex-wrap: wrap; gap: .375rem; margin: 0; padding: 0; list-style: none; }
 .rn-badges li { margin: 0; padding: 0; }
+.rn-gestes { margin-top: 1rem; }
 .rn-statut .fr-select-group { margin: 0; min-width: 14rem; }
-.rn-onglets { margin-bottom: 1.5rem; border-bottom: 1px solid var(--border-default-grey); }
 
 .rn-filtres { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 18rem)); gap: 1rem; margin-bottom: 1.5rem; }
-.rn-filtres .fr-select-group { margin: 0; }
+.rn-filtres .fr-select-group.fr-select-group, .rn-filtres .fr-input-group.fr-input-group { margin: 0; }
+.rn-table--decisions td { vertical-align: top; }
 .rn-cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1.5rem; }
 .rn-cartes .fr-card { height: 100%; }
 
@@ -87,16 +87,39 @@ body { background: var(--background-default-grey); color: var(--text-default-gre
 
 .rn-pied { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; padding-top: .75rem; padding-bottom: .75rem; border-top: 1px solid var(--border-default-grey); font-size: .875rem; }
 .rn-pied__liens { display: flex; align-items: center; gap: 1rem; }
-.rn-pied__theme { display: flex; align-items: center; gap: .5rem; }
-.rn-pied__theme .fr-label, .rn-pied__theme .fr-select { margin: 0; width: auto; }
 
 @media print {
-  .rn-ecran, .rn-nav, #entete, #pied, .rn-pied { display: none !important; }
+  .rn-ecran, .rn-nav, .rn-filtres, #entete, #pied, .rn-pied { display: none !important; }
   .rn-cr { border: 0; padding: 0; max-width: none; }
   #rn-app { padding: 0; }
 }
-.rn-nav__config { margin-left: auto; }
 #rn-coque #rn-app { padding-left: 0; padding-right: 0; }
 
 /* Champs supplémentaires des réunions (réglages) */
 .rn-champ-perso { border: 1px solid var(--border-default-grey, #ddd); border-radius: .25rem; padding: .75rem 1rem; margin-bottom: .75rem; }
+
+/* Champs d'une même rangée : libellés, cadres et messages d'erreur sur les mêmes lignes, quelle que soit la longueur
+   des aides. La classe est doublée pour passer devant les marges du DSFR. */
+.rn-grille.rn-grille > * { margin-top: 0; margin-bottom: 1.5rem; }
+@supports (grid-template-rows: subgrid) {
+  .rn-grille { row-gap: 0; align-items: stretch; }
+  .rn-grille > * { grid-row: span 3; }
+  .rn-grille > .fr-input-group, .rn-grille > .fr-select-group, .rn-grille > .fr-upload-group { display: grid; grid-template-rows: subgrid; row-gap: 0; }
+  .rn-grille > .fr-input-group > .fr-label, .rn-grille > .fr-select-group > .fr-label, .rn-grille > .fr-upload-group > .fr-label { align-self: end; }
+}
+.rn-grille.rn-grille { margin-bottom: 0; }
+.rn-grille.rn-grille:last-child { margin-bottom: -1.5rem; }
+
+/* Téléphone : la page tient dans l'écran, les boutons d'un point passent sous son titre. */
+@media (max-width: 62em) { .rn-colonnes { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 48em) {
+  .rn-point__tete { flex-wrap: wrap; }
+  .rn-point__corps { flex: 1 1 8rem; }
+  .rn-point__outils { flex: 1 1 100%; justify-content: flex-end; }
+}
+/* Tableau des actions : mêmes largeurs d'un tableau à l'autre, aucune colonne coupée sur ordinateur. */
+@media (min-width: 48em) {
+  .rn-table .fr-table__content table { display: table; table-layout: fixed; width: 100%; }
+  .rn-table .fr-table__content th, .rn-table .fr-table__content td { white-space: normal; overflow-wrap: break-word; }
+  .rn-table .rn-select-etat { min-width: 0; width: 100%; }
+}
