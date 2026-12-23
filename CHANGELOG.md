@@ -3,9 +3,11 @@
 Les adresses `/v1/` ne changent pas : chaque version ajoute ou corrige, sans retirer ce qui existe.
 
 
-## Version 2, 2026-12-23
+## 2026-12-24
 
-- Version 2 : une nouvelle adresse, `v2/`. La version 1 reste en service, inchangée. Pour changer, remplacez `v1` par `v2` dans l'adresse du widget ; tables et réglages sont repris tels quels.
+- Formulaire de proposition dans un document où grist-consultation a déjà le sien : chacun a sa table (`Points_proposes` pour les points). Auparavant, le second formulaire remplaçait le questionnaire du premier.
+- Questionnaire de proposition : rempli dès sa création, avant même de coller le lien du formulaire.
+- Prêt pour une future version : quand le dépôt en annonce une, les propriétaires du document peuvent changer de version depuis l'éditeur, sans rien recopier. Rien ne s'affiche pour l'instant.
 - « Cette réunion a-t-elle été utile pour vous ? » : réponse en un clic, sans nom, puis tendance d'une réunion à l'autre. Table `Avis_reunion` facultative, ajoutée depuis les réglages.
 - Bandeau de chiffres harmonisé dans tous les widgets : même présentation, mêmes repères au téléphone et en thème sombre.
 

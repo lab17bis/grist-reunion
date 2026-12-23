@@ -36,7 +36,9 @@
   // Ordre du jour participatif (facultatif, installé depuis Réglages) : date limite des propositions et propositions
   // reçues par un formulaire public. Un formulaire Grist publié écrit toutes les colonnes de sa table sans tenir compte
   // des règles d'accès : il est branché sur une table à part, jamais sur Points.
-  var T_PUBLICS = 'Propositions_publiques';
+  // Points proposés par le formulaire public. grist-consultation utilise le même nom pour ses dépôts : quand la table présente
+  // dans le document est la sienne (pas de colonne Reunion), les points proposés vont dans une table à part, voir nommerPublics().
+  var PUBLICS_NOM = 'Propositions_publiques', PUBLICS_AUTRE = 'Points_proposes', T_PUBLICS = PUBLICS_NOM;
   // « Cette réunion a-t-elle été utile ? » : table facultative, une ligne par réponse, sans nom.
   var T_AVIS = 'Avis_reunion';
   var REPONSES_UTILITE = ['Pas du tout', 'Peu', 'Moyennement', 'Utile', 'Très utile'], MINI_AVIS = 3;
@@ -158,7 +160,7 @@
       .then(function (m) {
         var tables = lignesDepuisColonnes(m[0]), cols = lignesDepuisColonnes(m[1]);
         var t = tables.filter(function (x) { return x.tableId === 'Reunions'; })[0];
-        meta.tables = tables; meta.colonnes = cols;
+        meta.tables = tables; meta.colonnes = cols; nommerPublics();
         var c = t && cols.filter(function (x) { return x.parentId === t.id && x.colId === NOM_COLONNE_CONFIG; })[0];
         meta.colConfig = !!c;
         var r = {};
@@ -175,7 +177,7 @@
     // Plan d'action des projets (table Actions de grist-projet, facultative) : une action de réunion peut y être reportée.
     var actionsProjet = grist.docApi.fetchTable('Actions').then(function (c) { data.Actions = lignesDepuisColonnes(c); }).catch(function () { data.Actions = []; });
     // Propositions reçues par formulaire public (facultatives) et sections Grist (formulaire publié sur Points ?).
-    var publics = grist.docApi.fetchTable(T_PUBLICS).then(function (c) { data[T_PUBLICS] = lignesDepuisColonnes(c); }).catch(function () { data[T_PUBLICS] = []; });
+    var publics = config.then(function () { return grist.docApi.fetchTable(T_PUBLICS); }).then(function (c) { data[T_PUBLICS] = lignesDepuisColonnes(c); }).catch(function () { data[T_PUBLICS] = []; });
     // Émargement (table Presences, facultative) ; inscriptions d'un événement (table Inscriptions, facultative).
     var presences = grist.docApi.fetchTable('Presences').then(function (c) { data.Presences = lignesDepuisColonnes(c); }).catch(function () { data.Presences = null; });
     var inscriptions = grist.docApi.fetchTable('Inscriptions').then(function (c) { data.Inscriptions = lignesDepuisColonnes(c); }).catch(function () { data.Inscriptions = null; });
@@ -1452,7 +1454,7 @@
           texte: 'Page publique en lecture seule : prochaines réunions, instances, ordre du jour, puis compte rendu une fois la réunion à la dernière étape (« Compte rendu diffusé »). Une réunion « En préparation » n\'est jamais publiée.',
           champs: [{ type: 'case', libelle: 'Afficher les participants et les excusés', aide: 'Désactivé par défaut : ce sont des noms de personnes.', valeur: !!(brouillonReglages.publication && brouillonReglages.publication.participants) },
             { libelle: 'Lien du questionnaire de proposition de points (facultatif)', aide: 'Questionnaire grist-questionnaire branché sur la table ' + T_PUBLICS + ' (jamais sur Points). Chaque réunion en préparation propose alors « Copier le lien de proposition », avec la réunion déjà choisie : {reunion} est remplacé par son numéro, sinon pre_Reunion est ajouté au lien.',
-              exemple: 'https://lab17bis.github.io/grist-questionnaire/v2/formulaire.html?grist=…&pre_Reunion={reunion}', valeur: (brouillonReglages.publication && brouillonReglages.publication.lienProposition) || '' }],
+              exemple: 'https://lab17bis.github.io/grist-questionnaire/v1/formulaire.html?grist=…&pre_Reunion={reunion}', valeur: (brouillonReglages.publication && brouillonReglages.publication.lienProposition) || '' }],
           construire: function (l) { return window.GristPublic ? window.GristPublic.lien(location.href.split('#')[0].split('?')[0].replace(/[^\/]*$/, 'public.html'), { doc: l }) : null; },
           surChangement: function (l, champs) { brouillonReglages.publication = { lienDoc: l, participants: !!(champs && champs[0] && champs[0].valeur), lienProposition: String((champs && champs[1] && champs[1].valeur) || '').trim() }; }
         } },
@@ -1528,6 +1530,11 @@
       ['Recevable', { type: 'Bool', isFormula: true, formula: F_RECEVABLE }],
       ['Suite', donneeCol(choix(['Reprise', 'Écartée']))], ['Point', donneeCol({ type: 'Ref:Points' })]];
   }
+  function nommerPublics() {
+    var a = function (t) { return meta.tables.some(function (x) { return x.tableId === t; }); };
+    var aPart = (a(PUBLICS_AUTRE) && aColonne(PUBLICS_AUTRE, 'Reunion')) || (a(PUBLICS_NOM) && !aColonne(PUBLICS_NOM, 'Reunion') && aColonne(PUBLICS_NOM, 'Consultation'));
+    T_PUBLICS = aPart ? PUBLICS_AUTRE : PUBLICS_NOM;
+  }
   function aTablePublics() { return !!meta.tables.filter(function (x) { return x.tableId === T_PUBLICS; })[0]; }
   function participatifPret() {
     var sc = schemaParticipatif();
@@ -1558,9 +1565,12 @@
   }
   function installerParticipatif(avecPublics) {
     if (DEMO) { if (configLab) configLab.message('info', 'Mode démonstration : dans Grist, ce bouton ajoute les colonnes et la table au document.'); return; }
-    var a = actionsParticipatif(avecPublics);
-    if (!a.length) return;
-    appliquerDoc(a).then(function () { return avecPublics ? affichagePublics() : null; }).then(function () { return charger(); }).then(function () {
+    // Relu maintenant : un autre widget a pu créer sa table depuis l'ouverture de cette page.
+    Promise.all([grist.docApi.fetchTable('_grist_Tables'), grist.docApi.fetchTable('_grist_Tables_column')]).then(function (m) {
+      meta.tables = lignesDepuisColonnes(m[0]); meta.colonnes = lignesDepuisColonnes(m[1]); nommerPublics();
+      var a = actionsParticipatif(avecPublics);
+      return a.length ? appliquerDoc(a) : null;
+    }).then(function () { return avecPublics ? affichagePublics() : null; }).then(function () { return charger(); }).then(function () {
       if (configLab) { configLab.message('success', avecPublics ? 'Table ' + T_PUBLICS + ' créée. Publiez le questionnaire de proposition sur cette table, puis posez les règles d\'accès (Réglages › Données).' :
         'Date limite des propositions ajoutée : réglez-la dans les informations de chaque réunion. Posez ensuite les règles d\'accès (Réglages › Données).'); rafraichirReglages(); }
       rendre();
@@ -1578,7 +1588,7 @@
     });
   }
   // --- Formulaire de proposition (sans compte Grist) : formulaire Grist publié sur Propositions_publiques + questionnaire ---
-  var URL_QUESTIONNAIRE = 'https://lab17bis.github.io/grist-questionnaire/v2/';
+  var URL_QUESTIONNAIRE = 'https://lab17bis.github.io/grist-questionnaire/v1/';
   var fp = { message: null, etapeLien: false };
   function idAleatoire() { return Math.random().toString(36).slice(2, 10); }
   function configQuestionnaireProposition(lienGrist) {
@@ -1647,7 +1657,7 @@
     var ancien = lienGristEnregistre();
     var desc = JSON.stringify(configQuestionnaireProposition(ancien));
     var colConfig = cols.filter(function (c) { return c.colId === 'Config_questionnaire'; })[0];
-    await G.applyUserActions([colConfig ? ['ModifyColumn', T_PUBLICS, 'Config_questionnaire', { description: desc }] : ['AddColumn', T_PUBLICS, 'Config_questionnaire', { type: 'Text', label: 'Config_questionnaire', description: desc }]]);
+    await G.applyUserActions((colConfig ? [] : [['AddColumn', T_PUBLICS, 'Config_questionnaire', { type: 'Text', label: 'Config_questionnaire' }]]).concat([['ModifyColumn', T_PUBLICS, 'Config_questionnaire', { description: desc }]]));
     cols = (await lg('_grist_Tables_column')).filter(function (c) { return c.parentId === tp.id; });
     champs = (await lg('_grist_Views_section_field')).filter(function (f) { return f.parentId === secId; });
     if (!champs.some(function (f) { return f.colRef === ref('Config_questionnaire'); })) await G.applyUserActions([['AddRecord', '_grist_Views_section_field', null, { parentId: secId, colRef: ref('Config_questionnaire'), parentPos: 999 }]]);
