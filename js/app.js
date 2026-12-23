@@ -76,6 +76,9 @@
     suppression: null,
     filtreInstance: '',
     filtreResponsable: '',
+    filtrePeriode: '',
+    recherche: '',
+    rechercheDecision: '',
     passees: false,
     chrono: null,          // { point, debut } : minuteur du point en cours
     rendreApresSaisie: false
@@ -238,11 +241,42 @@
       .sort(function (a, b) { return (a.Echeance || 9e12) - (b.Echeance || 9e12); });
   }
 
+  // Recherche et période : mêmes filtres dans la liste des réunions et dans le registre des décisions.
+  function contient(q, texte) {
+    var mots = window.ErgoLab.normal(q).split(/\s+/).filter(Boolean), t = window.ErgoLab.normal(texte);
+    return mots.every(function (m) { return t.indexOf(m) >= 0; });
+  }
+  function texteReunion(r) {
+    if (!etat.recherche) return '';
+    return [r.Titre, r.Lieu, r.Objectif, r.Instance].concat(pointsDe(r.id).map(function (p) { return p.Titre; }), decisionsDe(r.id).map(function (d) { return d.Texte; })).join(' ');
+  }
+  function anneeDe(sec) { return sec ? new Date(sec * 1000).getUTCFullYear() : 0; }
+  function dansPeriode(r) {
+    if (!etat.filtrePeriode) return true;
+    if (!r || !r.Date) return false;
+    return etat.filtrePeriode === 'm3' ? r.Date >= aujourdhui() - 92 * 86400 : String(anneeDe(r.Date)) === etat.filtrePeriode;
+  }
+  function selectPeriode(id) {
+    var an = {}; data.Reunions.forEach(function (r) { if (r.Date) an[anneeDe(r.Date)] = 1; });
+    var o = [['', 'Toutes les dates'], ['m3', 'Depuis trois mois']].concat(Object.keys(an).sort().reverse().map(function (a) { return [a, a]; }));
+    return '<div class="fr-select-group"><label class="fr-label" for="' + id + '">Période</label><select class="fr-select" id="' + id + '" data-filtre="periode">' +
+      o.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === etat.filtrePeriode ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>';
+  }
+  function champRecherche(id, cle, aide) {
+    return '<div class="fr-input-group"><label class="fr-label" for="' + id + '">Rechercher</label><input class="fr-input" type="search" id="' + id + '" data-recherche="' + cle + '" value="' + esc(etat[cle]) + '" placeholder="' + esc(aide) + '"></div>';
+  }
+  function instancesConnues() {
+    var l = L.instances.slice();
+    data.Reunions.forEach(function (r) { if (r.Instance && l.indexOf(r.Instance) < 0) l.push(r.Instance); });
+    return l;
+  }
+
   function reunionsTriees(passees) {
     var auj = aujourdhui();
     return data.Reunions.filter(function (r) {
       var finie = (r.Date && r.Date < auj) || r.Statut === 'Compte rendu diffusé';
       if (etat.filtreInstance && (r.Instance || '') !== etat.filtreInstance) return false;
+      if (!dansPeriode(r) || !contient(etat.recherche, texteReunion(r))) return false;
       return passees ? finie : !finie;
     }).sort(function (a, b) { return passees ? (b.Date || 0) - (a.Date || 0) : (a.Date || 9e12) - (b.Date || 9e12); });
   }
@@ -299,6 +333,7 @@
     if (h[0] === 'reunion' && num(h[1])) return { vue: 'reunion', id: num(h[1]), onglet: h[2] || 'ordre' };
     if (h[0] === 'nouvelle') return { vue: 'nouvelle', depuis: num(h[1]) };
     if (h[0] === 'actions') return { vue: 'actions' };
+    if (h[0] === 'decisions') return { vue: 'decisions' };
     if (h[0] === 'reglages') return { vue: 'reglages' };
     return { vue: 'accueil' };
   }
@@ -310,6 +345,7 @@
     if (r.vue === 'reunion') html = vueReunion(r.id, r.onglet);
     else if (r.vue === 'nouvelle') html = vueNouvelle(r.depuis);
     else if (r.vue === 'actions') html = vueActions();
+    else if (r.vue === 'decisions') html = vueDecisions();
     else html = vueAccueil();
     // Une seule liste de suggestions de noms par écran.
     if (html.indexOf('list="rn-personnes"') >= 0 && html.indexOf('id="rn-personnes"') < 0) html += datalistPersonnes(r.id ? (idx.Reunions || {})[r.id] : null);
@@ -318,7 +354,7 @@
   }
 
   function navigation(active) {
-    var liens = [['#/', 'Réunions', 'accueil'], ['#/actions', 'Suivi des actions', 'actions']];
+    var liens = [['#/', 'Réunions', 'accueil'], ['#/actions', 'Suivi des actions', 'actions'], ['#/decisions', 'Décisions', 'decisions']];
     return window.NavLab.nav(liens.map(function (l) {
       return { libelle: l[1], href: l[0], actif: l[2] === active };
     }), { libelle: 'Navigation des réunions', classe: 'rn-nav' });
@@ -367,21 +403,21 @@
   }
 
   function vueAccueil() {
-    var avenir = reunionsTriees(false), passees = reunionsTriees(true);
-    var instances = L.instances.slice();
-    data.Reunions.forEach(function (r) { if (r.Instance && instances.indexOf(r.Instance) < 0) instances.push(r.Instance); });
+    var avenir = reunionsTriees(false), passees = reunionsTriees(true), filtre = !!(etat.recherche.trim() || etat.filtrePeriode || etat.filtreInstance);
     var h = navigation('accueil') + '<div class="rn-titre-ligne"><h1 class="fr-h3">Réunions</h1>' +
       '<a class="fr-btn fr-icon-add-line fr-btn--icon-left" href="#/nouvelle">Nouvelle réunion</a></div>' + blocAlerte() +
-      '<div class="rn-filtres">' + select('f-instance', 'Instance', etat.filtreInstance, instances, 'data-filtre="instance"', 'Toutes les instances') + '</div>' +
+      '<div class="rn-filtres">' + champRecherche('f-recherche', 'recherche', 'Titre, lieu, sujet…') + select('f-instance', 'Instance', etat.filtreInstance, instancesConnues(), 'data-filtre="instance"', 'Toutes les instances') + selectPeriode('f-periode') + '</div>';
+    if (filtre && !avenir.length && !passees.length) return h + '<p role="status">Aucune réunion ne correspond à ces filtres.</p>';
+    h +=
       '<h2 class="fr-h5">À venir et en cours</h2>' +
       (avenir.length ? '<div class="rn-cartes">' + avenir.map(carteReunion).join('') + '</div>' :
-        '<p>Aucune réunion à venir. <a href="#/nouvelle">Préparer une réunion</a>.</p>') +
+        filtre ? '<p>Aucune réunion à venir avec ces filtres.</p>' : '<p>Aucune réunion à venir. <a href="#/nouvelle">Préparer une réunion</a>.</p>') +
       '<h2 class="fr-h5 fr-mt-4w">Réunions passées <span class="rn-compte">(' + passees.length + ')</span></h2>';
     if (passees.length) {
-      var visibles = etat.passees ? passees : passees.slice(0, 6);
+      var visibles = etat.passees || etat.recherche.trim() ? passees : passees.slice(0, 6);
       h += '<div class="rn-cartes">' + visibles.map(carteReunion).join('') + '</div>';
-      if (passees.length > 6) h += '<button type="button" class="fr-btn fr-btn--tertiary fr-btn--sm fr-mt-2w" data-action="voir-passees">' + (etat.passees ? 'Afficher moins' : 'Afficher toutes les réunions passées') + '</button>';
-    } else h += '<p>Aucune réunion passée.</p>';
+      if (passees.length > 6 && !etat.recherche.trim()) h += '<button type="button" class="fr-btn fr-btn--tertiary fr-btn--sm fr-mt-2w" data-action="voir-passees">' + (etat.passees ? 'Afficher moins' : 'Afficher toutes les réunions passées') + '</button>';
+    } else h += filtre ? '<p>Aucune réunion passée avec ces filtres.</p>' : '<p>Aucune réunion passée.</p>';
     return h;
   }
 
@@ -992,6 +1028,34 @@
   // Vue : suivi des actions
   // ---------------------------------------------------------------------------
 
+  // Registre des décisions : toutes les décisions au même endroit, la plus récente en premier.
+  function decisionsFiltrees() {
+    return data.Decisions.map(function (d) { return { d: d, r: idx.Reunions[num(d.Reunion)], p: idx.Points[num(d.Point)] }; }).filter(function (x) {
+      if (!String(x.d.Texte || '').trim()) return false;
+      if (etat.filtreInstance && (!x.r || (x.r.Instance || '') !== etat.filtreInstance)) return false;
+      return dansPeriode(x.r) && contient(etat.rechercheDecision, [x.d.Texte, x.p && x.p.Titre, x.r && x.r.Titre].join(' '));
+    }).sort(function (a, b) { return ((b.r && b.r.Date) || 0) - ((a.r && a.r.Date) || 0) || a.d.id - b.d.id; });
+  }
+  function vueDecisions() {
+    var ds = decisionsFiltrees(), n = data.Decisions.length;
+    var h = navigation('decisions') + '<div class="rn-titre-ligne"><h1 class="fr-h3">Décisions</h1>' + (ds.length ? '<div class="lab-gestes">' + window.ExportLab.bouton('decisions', { csv: true, imprimer: true, copier: 'Copier la liste' }) + '</div>' : '') + '</div>' + blocAlerte();
+    if (!n) return h + '<p>Aucune décision pour l\'instant. Les décisions notées en séance s\'ajoutent ici d\'elles-mêmes.</p>';
+    h += '<div class="rn-filtres">' + champRecherche('f-rech-dec', 'rechercheDecision', 'Décision, sujet, réunion…') +
+      select('f-inst-dec', 'Instance', etat.filtreInstance, instancesConnues(), 'data-filtre="instance"', 'Toutes les instances') + selectPeriode('f-periode-dec') + '</div>' +
+      '<p role="status"><strong>' + (ds.length ? ds.length + ' décision' + (ds.length > 1 ? 's' : '') : 'Aucune décision ne correspond à ces filtres') + '</strong></p>';
+    if (!ds.length) return h;
+    return h + '<div class="fr-table fr-table--sm fr-table--no-caption rn-table rn-table--decisions"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Décisions</caption><colgroup>' +
+      [13, 42, 21, 24].map(function (l) { return '<col style="width:' + l + '%">'; }).join('') + '</colgroup><thead><tr><th scope="col">Date</th><th scope="col">Décision</th><th scope="col">Point</th><th scope="col">Réunion</th></tr></thead><tbody>' +
+      ds.map(function (x) {
+        return '<tr><td>' + esc(x.r ? dateTexte(x.r.Date) : '') + '</td><td>' + texteMultiligne(x.d.Texte) + '</td><td>' + esc(x.p ? x.p.Titre : '') + '</td><td>' + (x.r ? '<a href="#/reunion/' + x.r.id + '/cr">' + esc(x.r.Titre || 'Réunion sans titre') + '</a>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div></div></div></div>';
+  }
+  window.ExportLab.definir('decisions', {
+    imprimer: function () { window.print(); },
+    csv: function () { return window.ExportLab.csv('decisions', [['Date', 'Décision', 'Point', 'Réunion', 'Instance']].concat(decisionsFiltrees().map(function (x) { return [x.r ? dateTexte(x.r.Date) : '', x.d.Texte, x.p ? x.p.Titre : '', x.r ? x.r.Titre : '', (x.r && x.r.Instance) || '']; }))); },
+    copier: function () { return window.ExportLab.copier(decisionsFiltrees().map(function (x) { return (x.r && x.r.Date ? dateTexte(x.r.Date) + ' : ' : '') + x.d.Texte; }).join('\n')).then(function () { return 'Liste copiée.'; }); }
+  });
+
   function vueActions() {
     var auj = aujourdhui(), semaine = auj + 7 * 86400;
     var responsables = {};
@@ -1062,7 +1126,7 @@
   function champsPersoFormulaire(p, b, attrs) {
     return champsPerso().map(function (c) {
       var id = p + '-' + c.id, a = attrs + ' data-champ="' + c.id + '"', v = b[c.id] === null || b[c.id] === undefined ? '' : b[c.id];
-      if (c.type === 'choix') return select(id, c.label, v, c.choix || [], a, 'Choisir…');
+      if (c.type === 'choix') return select(id, c.label + (c.requis ? ' (obligatoire)' : ''), v, c.choix || [], a + (c.requis ? ' required' : ''), 'Choisir…');
       if (c.type === 'date') return champ(id, c.label, v ? (typeof v === 'number' ? dateVersSaisie(v) : v) : '', { type: 'date', attrs: a, requis: !!c.requis });
       if (c.type === 'nombre') return champ(id, c.label, v, { type: 'number', attrs: a, requis: !!c.requis });
       if (c.type === 'long') return champ(id, c.label, v, { multiligne: true, lignes: 3, attrs: a, classe: 'rn-large', requis: !!c.requis });
@@ -1807,14 +1871,15 @@
 
   app.addEventListener('input', function (e) {
     var el = e.target;
+    if (el.hasAttribute('data-recherche')) { etat[el.getAttribute('data-recherche')] = el.value; window.ErgoLab.redessiner(rendre); return; }
     if (el.hasAttribute('data-brouillon')) brouillon(el.getAttribute('data-brouillon'))[el.getAttribute('data-champ')] = el.value;
   });
 
   app.addEventListener('change', function (e) {
     var el = e.target;
     if (el.hasAttribute('data-filtre')) {
-      if (el.getAttribute('data-filtre') === 'instance') etat.filtreInstance = el.value; else etat.filtreResponsable = el.value;
-      rendre(); return;
+      etat[{ instance: 'filtreInstance', periode: 'filtrePeriode' }[el.getAttribute('data-filtre')] || 'filtreResponsable'] = el.value;
+      window.ErgoLab.redessiner(rendre); return;
     }
     if (el.hasAttribute('data-notes')) {
       var pid = num(el.getAttribute('data-notes'));
@@ -1919,28 +1984,8 @@
   // Thème
   // ---------------------------------------------------------------------------
 
-  var choixTheme = 'auto';
-  try { choixTheme = localStorage.getItem('rn-theme') || 'auto'; } catch (e) { /* stockage indisponible */ }
-  function themeGrist() {
-    var st = getComputedStyle(document.documentElement);
-    var m = (st.getPropertyValue('--grist-theme-page-bg') || st.getPropertyValue('--grist-theme-bg') || '').trim().match(/^#([0-9a-f]{6})$/i);
-    if (!m) return null;
-    var n = parseInt(m[1], 16);
-    return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 < 0.5 ? 'dark' : 'light';
-  }
-  function appliquerTheme() {
-    var t = choixTheme;
-    if (t === 'auto') t = themeGrist() || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-    document.documentElement.setAttribute('data-fr-theme', t);
-  }
-  var selectTheme = document.getElementById('rn-theme');
-  selectTheme.value = choixTheme;
-  selectTheme.addEventListener('change', function () {
-    choixTheme = selectTheme.value;
-    try { localStorage.setItem('rn-theme', choixTheme); } catch (e) { /* stockage indisponible */ }
-    appliquerTheme();
-  });
-  new MutationObserver(appliquerTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+  // Commun à tous les widgets (commun/theme.js) ; le choix est dans le pied de page.
+  function appliquerTheme() { window.ThemeLab.appliquer(); }
 
   // ---------------------------------------------------------------------------
   // Démarrage

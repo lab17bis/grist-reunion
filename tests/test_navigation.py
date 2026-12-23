@@ -18,7 +18,7 @@ with sync_playwright() as p:
     pg = nav.new_page(viewport={'width': 1200, 'height': 900})
     pg.route('**/grist-plugin-api.js', lambda r: r.fulfill(status=200, content_type='application/javascript', body=''))
     pg.goto(URL + '#/reunion/1/ordre'); pg.wait_for_selector('.rn-onglets')
-    verifier('navigation principale : deux liens', pg.locator('.rn-nav a').count() == 2)
+    verifier('navigation principale : trois liens', pg.locator('.rn-nav a').count() == 3)
     verifier('un seul onglet ouvert et atteignable au clavier', pg.locator('.rn-onglets [aria-selected=true]').count() == 1 and pg.locator('.rn-onglets [tabindex="0"]').count() == 1)
     pg.locator('.rn-onglets [aria-selected=true]').focus()
     pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(500)

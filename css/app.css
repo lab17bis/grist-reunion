@@ -19,7 +19,8 @@ body { background: var(--background-default-grey); color: var(--text-default-gre
 .rn-statut .fr-select-group { margin: 0; min-width: 14rem; }
 
 .rn-filtres { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 18rem)); gap: 1rem; margin-bottom: 1.5rem; }
-.rn-filtres .fr-select-group { margin: 0; }
+.rn-filtres .fr-select-group.fr-select-group, .rn-filtres .fr-input-group.fr-input-group { margin: 0; }
+.rn-table--decisions td { vertical-align: top; }
 .rn-cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1.5rem; }
 .rn-cartes .fr-card { height: 100%; }
 
@@ -86,11 +87,9 @@ body { background: var(--background-default-grey); color: var(--text-default-gre
 
 .rn-pied { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; padding-top: .75rem; padding-bottom: .75rem; border-top: 1px solid var(--border-default-grey); font-size: .875rem; }
 .rn-pied__liens { display: flex; align-items: center; gap: 1rem; }
-.rn-pied__theme { display: flex; align-items: center; gap: .5rem; }
-.rn-pied__theme .fr-label, .rn-pied__theme .fr-select { margin: 0; width: auto; }
 
 @media print {
-  .rn-ecran, .rn-nav, #entete, #pied, .rn-pied { display: none !important; }
+  .rn-ecran, .rn-nav, .rn-filtres, #entete, #pied, .rn-pied { display: none !important; }
   .rn-cr { border: 0; padding: 0; max-width: none; }
   #rn-app { padding: 0; }
 }
