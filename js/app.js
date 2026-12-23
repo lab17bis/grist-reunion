@@ -851,9 +851,28 @@
     return '<datalist id="rn-personnes">' + Object.keys(noms).sort().map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
   }
 
+  // Demande de confirmation avant une suppression définitive : fenêtre modale du DSFR, portée par l'élément <dialog> du
+  // navigateur (focus gardé dans la fenêtre, touche Échap, retour au bouton d'origine). « Annuler » reçoit le focus.
+  function confirmer(titre, texte, bouton, suite) {
+    var origine = document.activeElement, d = document.createElement('dialog');
+    d.className = 'fr-modal fr-modal--opened'; d.setAttribute('aria-labelledby', 'rn-modale-titre');
+    d.innerHTML = '<div class="fr-container fr-container--fluid fr-container-md"><div class="fr-grid-row fr-grid-row--center"><div class="fr-col-12 fr-col-md-8 fr-col-lg-6"><div class="fr-modal__body">' +
+      '<div class="fr-modal__header"><button type="button" class="fr-btn--close fr-btn" data-non>Fermer</button></div>' +
+      '<div class="fr-modal__content"><h1 class="fr-modal__title" id="rn-modale-titre">' + esc(titre) + '</h1><p>' + esc(texte) + '</p></div>' +
+      '<div class="fr-modal__footer"><ul class="fr-btns-group fr-btns-group--right fr-btns-group--inline-reverse fr-btns-group--inline-lg"><li><button type="button" class="fr-btn" data-oui>' + esc(bouton) + '</button></li>' +
+      '<li><button type="button" class="fr-btn fr-btn--secondary" data-non autofocus>Annuler</button></li></ul></div></div></div></div></div>';
+    d.addEventListener('click', function (e) {
+      if (e.target === d || e.target.closest('[data-non]')) d.close();
+      else if (e.target.closest('[data-oui]')) { d.close(); suite(); }
+    });
+    d.addEventListener('close', function () { d.remove(); if (origine && document.contains(origine)) origine.focus(); });
+    document.body.appendChild(d); d.showModal();
+  }
+
   function tableauActions(acts, avecOrigine) {
     var auj = aujourdhui();
-    return '<div class="fr-table fr-table--sm fr-table--no-caption rn-table"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Actions</caption><thead><tr>' +
+    return '<div class="fr-table fr-table--sm fr-table--no-caption rn-table"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Actions</caption><colgroup>' +
+      (avecOrigine ? [28, 15, 20, 18, 19] : [38, 20, 22, 20]).map(function (l) { return '<col style="width:' + l + '%">'; }).join('') + '</colgroup><thead><tr>' +
       '<th scope="col">Action</th><th scope="col">Responsable</th><th scope="col">Échéance</th><th scope="col">État</th>' + (avecOrigine ? '<th scope="col">Réunion</th>' : '') + '</tr></thead><tbody>' +
       acts.map(function (a) {
         var retard = a.Echeance && a.Echeance < auj && actionOuverte(a);
@@ -1740,7 +1759,10 @@
     }
     if (el.hasAttribute('data-supprimer')) {
       var s = el.getAttribute('data-supprimer').split(':');
-      executer([['RemoveRecord', s[0], num(s[1])]], 'Supprimé.');
+      var ligneS = (data[s[0]] || []).filter(function (l) { return l.id === num(s[1]); })[0] || {};
+      confirmer(s[0] === 'Decisions' ? 'Supprimer cette décision ?' : 'Supprimer cette ligne ?',
+        '« ' + (ligneS.Texte || ligneS.Intitule || ligneS.Titre || 'Sans titre') + ' » sera retirée de la séance et du compte rendu. Cette suppression est définitive.',
+        'Supprimer', function () { executer([['RemoveRecord', s[0], num(s[1])]], 'Supprimé.'); });
       return;
     }
     if (el.hasAttribute('data-signalement-point')) { el.disabled = true; proposerSignalement(num(el.getAttribute('data-signalement-point')), num(el.getAttribute('data-reunion'))); return; }

@@ -3,6 +3,12 @@
 Les adresses `/v1/` ne changent pas : chaque version ajoute ou corrige, sans retirer ce qui existe.
 
 
+## En essai (adresse sans numéro, pas encore dans v1)
+- Téléphone : la page d'une réunion tient dans l'écran ; les boutons d'un point passent sous son titre.
+- Suivi des actions : mêmes largeurs de colonnes d'un tableau à l'autre, la réunion d'origine n'est plus coupée.
+- Supprimer une décision ou une ligne de la séance demande une confirmation.
+- Champs d'une même rangée alignés, quelle que soit la longueur des libellés et des aides.
+
 ## 2026-12-22 (corrections issues de l'audit)
 - Réglages : fermer ou recharger la page avec des réglages non enregistrés demande une confirmation. (Changer de page dans Grist retire le widget sans prévenir : aucun widget ne peut l'empêcher.)
 - Accessibilité des réglages : la rubrique ouverte est annoncée comme titre et comme zone principale de la page.
