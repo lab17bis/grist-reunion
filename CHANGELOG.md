@@ -3,6 +3,12 @@
 Les adresses `/v1/` ne changent pas : chaque version ajoute ou corrige, sans retirer ce qui existe.
 
 
+## Version 2, 2026-12-23
+
+- Version 2 : une nouvelle adresse, `v2/`. La version 1 reste en service, inchangée. Pour changer, remplacez `v1` par `v2` dans l'adresse du widget ; tables et réglages sont repris tels quels.
+- « Cette réunion a-t-elle été utile pour vous ? » : réponse en un clic, sans nom, puis tendance d'une réunion à l'autre. Table `Avis_reunion` facultative, ajoutée depuis les réglages.
+- Bandeau de chiffres harmonisé dans tous les widgets : même présentation, mêmes repères au téléphone et en thème sombre.
+
 ## 2026-12-23
 
 - Les personnes qui ne sont pas propriétaires ne voient plus d'avertissement à tort (document à mettre à jour, colonnes manquantes, règles à installer) : Grist leur masque ces informations, le widget ne peut pas conclure.

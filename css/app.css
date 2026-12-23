@@ -72,9 +72,6 @@ body { background: var(--background-default-grey); color: var(--text-default-gre
 .rn-select-etat { margin: 0; min-width: 8rem; }
 
 /* Suivi des actions */
-.rn-chiffres { display: flex; flex-wrap: wrap; gap: 1rem; list-style: none; padding: 0; margin: 0 0 1rem; }
-.rn-chiffres li { border: 1px solid var(--border-default-grey); padding: .5rem 1rem; }
-.rn-chiffres__n { font-size: 1.5rem; font-weight: 700; color: var(--text-title-blue-france); margin-right: .25rem; }
 
 /* Compte rendu */
 .rn-cr { max-width: 52rem; border: 1px solid var(--border-default-grey); padding: 2rem; background: var(--background-default-grey); }
@@ -123,3 +120,18 @@ body { background: var(--background-default-grey); color: var(--text-default-gre
   .rn-table .fr-table__content th, .rn-table .fr-table__content td { white-space: normal; overflow-wrap: break-word; }
   .rn-table .rn-select-etat { min-width: 0; width: 100%; }
 }
+
+/* Utilité ressentie : la question en un clic, puis les moyennes en barres. */
+.rn-utilite { margin-top: 2.5rem; }
+.rn-utilite__question { border: 1px solid var(--border-default-grey); padding: 1.5rem; margin-bottom: 1.5rem; }
+.rn-utilite__question h2 { margin-bottom: .5rem; }
+.rn-utilite__reponses { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .75rem; margin-top: 1rem; }
+.rn-utilite__reponses .fr-btn { width: 100%; justify-content: center; margin: 0; }
+.rn-barres { list-style: none; margin: 2rem 0 1rem; padding: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: clamp(.25rem, 2vw, 2rem); max-width: calc(var(--n) * 8rem); }
+.rn-barres li { display: block; padding: 0; text-align: center; }
+.rn-barres__piste { display: block; position: relative; height: 10rem; border-bottom: 1px solid var(--border-plain-grey); }
+.rn-barres__barre { position: absolute; bottom: 0; left: 0; right: 0; background: var(--blue-france-850-200, #cacafb); }
+[data-fr-theme="dark"] .rn-barres__barre { background: var(--grey-200-850-active, #5a5a8c); }
+.rn-barres__ici .rn-barres__barre { background: var(--background-action-high-blue-france); }
+.rn-barres__valeur { position: absolute; left: 0; right: 0; font-weight: 700; padding-bottom: .125rem; }
+.rn-barres__date { display: block; font-size: .8125rem; line-height: 1.25rem; padding-top: .5rem; color: var(--text-mention-grey); }

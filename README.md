@@ -17,12 +17,12 @@ Une **instance** regroupe les réunions d'une même série (réunion d'équipe, 
 
 L'outil s'utilise **dans Grist** : chaque personne qui propose un point ou prend des notes doit être connectée au document. Pour recueillir des propositions de personnes qui n'ont pas accès au document, utilisez le bouton *Créer le formulaire de proposition* (Réglages) : il branche [grist-questionnaire](https://github.com/lab17bis/grist-questionnaire) sur la table `Propositions_publiques`, **jamais sur `Points`** : un formulaire Grist publié écrit toutes les colonnes de sa table sans tenir compte des règles d'accès, il pourrait inscrire un point directement à l'ordre du jour.
 
-Démonstration avec des données fictives (rien n'est enregistré) : <https://lab17bis.github.io/grist-reunion/v1/>
+Démonstration avec des données fictives (rien n'est enregistré) : <https://lab17bis.github.io/grist-reunion/v2/>
 
 ## Le brancher en 3 minutes
 
 1. **Créer un document Grist vide** (ou ouvrir un document existant).
-2. **Ajouter le widget** : *Ajouter › Ajouter une page › Personnalisé*, sur n'importe quelle table. Dans le panneau de droite, choisissez *URL personnalisée*, saisissez `https://lab17bis.github.io/grist-reunion/v1/` et donnez l'**accès complet au document**.
+2. **Ajouter le widget** : *Ajouter › Ajouter une page › Personnalisé*, sur n'importe quelle table. Dans le panneau de droite, choisissez *URL personnalisée*, saisissez `https://lab17bis.github.io/grist-reunion/v2/` et donnez l'**accès complet au document**.
 3. **Installer** : le widget propose *Créer les tables*, ou *Créer les tables avec un exemple fictif* pour essayer. Il crée `Reunions`, `Points`, `Decisions` et `Actions_reunion` sans toucher aux tables existantes. À faire par un propriétaire du document.
 
 Ensuite, invitez l'équipe dans le document (*Partager*), en éditeur pour proposer des points et prendre des notes. Pour plus de clarté, vous pouvez rattacher la vue personnalisée à la table `Reunions` et supprimer la table de départ.
@@ -64,6 +64,14 @@ L'onglet *Émargement* d'une réunion sert à noter les présents pendant la sé
 - *Marquer « Présent » les personnes non émargées* remplit la feuille d'un clic ; il ne reste qu'à corriger les absences.
 - Le compte rendu reprend l'émargement (« Présent (8) : … ; Excusé (1) : … »). La table se compte ailleurs : taux de présence dans grist-graphique, nombre de présences d'une personne par une colonne formule de `Personnes`.
 
+## Utilité ressentie
+
+*Réglages › Fiche d'une réunion › Ajouter la question* crée la table `Avis_reunion` (réunion et note, sans nom) avec ses règles d'accès. La question s'affiche en bas de l'onglet *Séance*, dès le jour de la réunion, puis la moyenne se compare aux réunions précédentes de la même instance.
+
+- Une moyenne s'affiche à partir de trois réponses.
+- Le navigateur retient la réponse pour permettre de la changer : une personne qui utilise deux appareils peut répondre deux fois.
+- **Limite dite aux participants** : les collègues ne voient pas qui a répondu, mais l'historique du document Grist peut le montrer à un propriétaire.
+
 ## Modèle de données
 
 | Table | Colonnes |
@@ -86,7 +94,8 @@ Les quatre statuts de `Points` sont utilisés par le code : ne les renommez pas.
 
 | Dossier ou fichier | Rôle |
 | --- | --- |
-| `v1/` | Version stable figée, servie à l'adresse `…/v1/`. Ne pas modifier à la main. |
+| `v2/` | Version stable figée, servie à l'adresse `…/v2/`. Ne pas modifier à la main. |
+| `v1/` | Version précédente, toujours servie pour les documents qui l'utilisent. Ne pas modifier à la main. |
 | `outils/figer-version.sh` | Copie la version en cours dans `vN/`. |
 | `index.html`, `js/app.js`, `css/app.css` | L'application : réunions, ordre du jour, séance, compte rendu, suivi des actions, réglages |
 | `commun/` | En-tête et pied de page configurables, communs aux outils `grist-*` |
@@ -119,7 +128,11 @@ L'onglet *Statistiques* de l'éditeur compte les affichages des pages du documen
 
 ## Version stable et version en cours
 
-Dans Grist, utilisez l'adresse de la **version stable** : `https://lab17bis.github.io/grist-reunion/v1/`. Elle ne change que pour corriger un défaut, sans toucher aux tables ni aux réglages. Une évolution qui les modifie paraît sous une nouvelle adresse (`v2/`) : les documents déjà en service restent sur `v1/` tant que vous ne changez pas l'adresse du widget.
+Dans Grist, utilisez l'adresse de la **version stable** : `https://lab17bis.github.io/grist-reunion/v2/`. Elle ne change que pour corriger un défaut, sans toucher aux tables ni aux réglages. Une évolution qui les modifie paraît sous une nouvelle adresse (`v3/`) : les documents déjà en service gardent leur version tant que vous ne changez pas l'adresse du widget.
+
+### Passer de la version 1 à la version 2
+
+Dans le panneau de la vue Grist (*Widget personnalisé › URL*), remplacez `v1` par `v2` dans l'adresse. Les tables et les réglages sont les mêmes : rien n'est à recopier. La version 2 n'ajoute une table ou une colonne qu'à votre demande. Pour revenir en arrière, remettez `v1` : ce que la version 2 a ajouté est gardé, et ignoré. L'adresse `v1/` et les liens publics déjà diffusés restent en service ; les nouveautés vont dans `v2/`.
 
 L'adresse sans numéro (`https://lab17bis.github.io/grist-reunion/`) suit la version en cours de développement. Elle sert à essayer les nouveautés ; ne l'utilisez pas pour un document en service.
 

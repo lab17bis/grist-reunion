@@ -37,6 +37,9 @@
   // reçues par un formulaire public. Un formulaire Grist publié écrit toutes les colonnes de sa table sans tenir compte
   // des règles d'accès : il est branché sur une table à part, jamais sur Points.
   var T_PUBLICS = 'Propositions_publiques';
+  // « Cette réunion a-t-elle été utile ? » : table facultative, une ligne par réponse, sans nom.
+  var T_AVIS = 'Avis_reunion';
+  var REPONSES_UTILITE = ['Pas du tout', 'Peu', 'Moyennement', 'Utile', 'Très utile'], MINI_AVIS = 3;
   var F_HORS_DELAI = 'r = $Reunion\nif not r:\n  return False\nif r.Cloture_points and $id > r.Cloture_points:\n  return True\n' +
     'return bool(r.Fin_propositions and $Propose_le and $Propose_le.date() > r.Fin_propositions)';
   var F_RECEVABLE = 'r = $Reunion\nif not r or not ($Titre or "").strip():\n  return False\nif r.Cloture_publiques and $id > r.Cloture_publiques:\n  return False\n' +
@@ -145,6 +148,7 @@
       data.Projets = json.Projets || [];
       data[T_PUBLICS] = (json[T_PUBLICS] || []).map(function (l) { return Object.assign({}, l); });
       data.Presences = (json.Presences || []).map(function (l) { return Object.assign({}, l); });
+      data[T_AVIS] = (json[T_AVIS] || []).map(function (l) { return Object.assign({}, l); });
       data.Inscriptions = null;
     });
   }
@@ -175,8 +179,10 @@
     // Émargement (table Presences, facultative) ; inscriptions d'un événement (table Inscriptions, facultative).
     var presences = grist.docApi.fetchTable('Presences').then(function (c) { data.Presences = lignesDepuisColonnes(c); }).catch(function () { data.Presences = null; });
     var inscriptions = grist.docApi.fetchTable('Inscriptions').then(function (c) { data.Inscriptions = lignesDepuisColonnes(c); }).catch(function () { data.Inscriptions = null; });
+    var nomDoc = Promise.resolve(grist.docApi.getDocName ? grist.docApi.getDocName() : '').then(function (n) { etat.nomDoc = n; }).catch(function () { etat.nomDoc = ''; });
+    var avis = grist.docApi.fetchTable(T_AVIS).then(function (c) { data[T_AVIS] = lignesDepuisColonnes(c); }).catch(function () { data[T_AVIS] = null; });
     var sections = grist.docApi.fetchTable('_grist_Views_section').then(function (v) { meta.sections = lignesDepuisColonnes(v); }).catch(function () { meta.sections = null; });
-    return Promise.all([config, personnes, projets, actionsProjet, signalements, publics, sections, presences, inscriptions].concat(TABLES.map(function (t) {
+    return Promise.all([config, personnes, projets, actionsProjet, signalements, publics, sections, presences, inscriptions, avis, nomDoc].concat(TABLES.map(function (t) {
       return grist.docApi.fetchTable(t).then(function (c) { data[t] = lignesDepuisColonnes(c); }).catch(function () { data[t] = []; });
     })));
   }
@@ -221,7 +227,7 @@
   }
   function indexer() {
     idx = {};
-    TABLES.concat([T_PUBLICS, 'Actions', 'Signalements', 'Presences']).forEach(function (t) { idx[t] = {}; (data[t] || []).forEach(function (l) { idx[t][l.id] = l; }); });
+    TABLES.concat([T_PUBLICS, 'Actions', 'Signalements', 'Presences', T_AVIS]).forEach(function (t) { idx[t] = {}; (data[t] || []).forEach(function (l) { idx[t][l.id] = l; }); });
   }
 
   function pointsDe(rid, statut) {
@@ -728,7 +734,7 @@
         '<label class="fr-label" for="traite-' + p.id + '">Point traité</label></div>' +
         '<button type="button" class="fr-btn fr-btn--sm fr-btn--tertiary" data-point-statut="' + p.id + '" data-valeur="Reporté">Reporter à une prochaine réunion</button></div></section>';
     });
-    h += datalistPersonnes(r);
+    h += datalistPersonnes(r) + blocUtilite(r);
     return h;
   }
 
@@ -870,6 +876,72 @@
       return aff.length ? appliquerDoc(aff) : null;
     }).then(function () { etat.alerte = { type: 'success', texte: 'Table des présences créée.' }; return charger(); }).then(rendre)
       .catch(function (err) { refus(err, 'Il faut être propriétaire du document pour créer une table.'); });
+  }
+
+  // --- Utilité ressentie ----------------------------------------------------------
+  // Une question en un clic à la fin de la réunion, puis la tendance d'une réunion à l'autre de la même instance.
+  // La table ne garde ni nom ni adresse. Le navigateur retient le numéro de la ligne, pour changer d'avis sans répondre deux fois.
+
+  function avisPrets() { return DEMO || !!(data[T_AVIS] && aColonne(T_AVIS, 'Reunion') && aColonne(T_AVIS, 'Note')); }
+  function avisDe(rid) { return (data[T_AVIS] || []).filter(function (a) { return num(a.Reunion) === rid && a.Note >= 1 && a.Note <= 5; }); }
+  function moyenneAvis(rid) { var l = avisDe(rid); return l.length < MINI_AVIS ? null : l.reduce(function (s, a) { return s + a.Note; }, 0) / l.length; }
+  function noteTexte(n) { return (Math.round(n * 10) / 10).toLocaleString('fr-FR', { minimumFractionDigits: 1 }); }
+  var mesAvis = null;
+  function cleAvis() { return 'reunion-avis-' + ((meta.tables.filter(function (t) { return t.tableId === T_AVIS; })[0] || {}).id || 0) + '-' + (etat.nomDoc || ''); }
+  function monAvis(rid) {
+    if (!mesAvis) { try { mesAvis = DEMO ? {} : JSON.parse(localStorage.getItem(cleAvis()) || '{}'); } catch (e) { mesAvis = {}; } }
+    return (idx[T_AVIS] || {})[num(mesAvis[rid])] || null;
+  }
+  function donnerAvis(rid, note) {
+    var a = monAvis(rid);
+    if (a && a.Note === note) return;
+    var garder = function () { var b = document.querySelector('[data-avis="' + rid + ':' + note + '"]'); if (b) b.focus(); };
+    executer([a ? ['UpdateRecord', T_AVIS, a.id, { Note: note }] : ['AddRecord', T_AVIS, null, { Reunion: rid, Note: note }]], null, function (res) {
+      if (a) return;
+      mesAvis[rid] = res.retValues[0];
+      if (!DEMO) { try { localStorage.setItem(cleAvis(), JSON.stringify(mesAvis)); } catch (e) { /* stockage indisponible : la réponse est gardée dans Grist */ } }
+    }, 'Il faut le droit de modifier la table Avis_reunion.').then(garder);
+  }
+  function blocUtilite(r) {
+    if (!avisPrets() || !r.Date || r.Date > aujourdhui()) return '';
+    var l = avisDe(r.id), moi = monAvis(r.id), sc = schemaPresences(), presents = 0;
+    if (sc && !sc.incomplet) presents = (data.Presences || []).filter(function (p) { return num(p[sc.reunion]) === r.id && p[sc.presence] === sc.choix[0]; }).length;
+    var compte = l.length ? l.length + (l.length > 1 ? ' réponses' : ' réponse') + (presents >= l.length ? ' sur ' + presents + (presents > 1 ? ' personnes présentes' : ' personne présente') : '') + '.' : 'Aucune réponse pour l\'instant.';
+    var h = '<section class="rn-utilite rn-ecran"><div class="rn-utilite__question"><h2 class="fr-h5" id="rn-utile">Cette réunion a-t-elle été utile pour vous ?</h2>' +
+      '<p class="fr-hint-text">Votre nom n\'est pas enregistré et vos collègues ne le voient pas. L\'historique du document, lui, peut le montrer à un propriétaire. ' + compte + '</p>' +
+      '<div class="rn-utilite__reponses" role="group" aria-labelledby="rn-utile">' + REPONSES_UTILITE.map(function (t, i) {
+        var oui = !!moi && moi.Note === i + 1;
+        return '<button type="button" class="fr-btn' + (oui ? '' : ' fr-btn--secondary') + '" aria-pressed="' + oui + '" data-avis="' + r.id + ':' + (i + 1) + '">' + t + '</button>';
+      }).join('') + '</div>' + (moi ? '<p class="fr-text--sm fr-mt-1w fr-mb-0" role="status">Merci, votre réponse est enregistrée. Vous pouvez la changer.</p>' : '') + '</div>';
+    var suite = !r.Instance ? [] : data.Reunions.filter(function (x) { return x.Instance === r.Instance && x.Date && x.Date <= r.Date && moyenneAvis(x.id) !== null; })
+      .sort(function (a, b) { return a.Date - b.Date || a.id - b.id; }).slice(-8);
+    if (suite.length > 1) {
+      h += '<h3 class="fr-h6">Utilité ressentie, réunion après réunion</h3><ol class="rn-barres" style="--n:' + suite.length + '">' + suite.map(function (x) {
+        var m = moyenneAvis(x.id), jour = new Date(x.Date * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+        return '<li' + (x.id === r.id ? ' class="rn-barres__ici"' : '') + '><span class="rn-barres__piste"><span class="rn-barres__valeur" style="bottom:' + (m / 5 * 100).toFixed(1) + '%">' + noteTexte(m) + '<span class="fr-sr-only"> sur 5</span></span><span class="rn-barres__barre" style="height:' + (m / 5 * 100).toFixed(1) + '%"></span></span><span class="rn-barres__date">' + esc(jour) + '</span></li>';
+      }).join('') + '</ol>';
+    } else if (moyenneAvis(r.id) !== null) h += '<p>Utilité ressentie : <strong>' + noteTexte(moyenneAvis(r.id)) + ' sur 5</strong>.</p>';
+    return h + '<p class="fr-text--xs rn-meta">' + (suite.length > 1 ? 'Moyenne de 1 (pas du tout) à 5 (très utile), « ' + esc(r.Instance) + ' ». ' : '') + 'Une moyenne s\'affiche à partir de ' + MINI_AVIS + ' réponses.</p></section>';
+  }
+  function creerAvis() {
+    if (DEMO) { if (configLab) configLab.message('info', 'Mode démonstration : la question est déjà affichée dans l\'onglet Séance d\'une réunion passée.'); return; }
+    appliquerDoc([['AddTable', T_AVIS, [{ id: 'Reunion', type: 'Ref:Reunions', label: 'Réunion', isFormula: false }, { id: 'Note', type: 'Int', label: 'Utilité (1 à 5)', isFormula: false }]]]).then(function () {
+      return Promise.all([grist.docApi.fetchTable('_grist_Tables'), grist.docApi.fetchTable('_grist_Tables_column')]);
+    }).then(function (m) {
+      var tabs = lignesDepuisColonnes(m[0]), cols = lignesDepuisColonnes(m[1]);
+      var col = function (t, c) { var x = tabs.filter(function (y) { return y.tableId === t; })[0]; return x && cols.filter(function (y) { return y.parentId === x.id && y.colId === c; })[0]; };
+      var c = col(T_AVIS, 'Reunion'), v = col('Reunions', 'Titre');
+      return c && v ? appliquerDoc([['ModifyColumn', T_AVIS, 'Reunion', { visibleCol: v.id }], ['SetDisplayFormula', T_AVIS, null, c.id, '$Reunion.Titre']]) : null;
+    }).then(charger).then(function () {
+      return window.DonneesLab ? DonneesLab.lire().then(function (acl) { return DonneesLab.installerRegles(acl, meta, reglesAcces().filter(function (x) { return x.table === T_AVIS; }), []); }) : null;
+    }).then(function () { aclDonnees = null; return charger(); }).then(function () {
+      if (configLab) { configLab.message('success', 'Table ' + T_AVIS + ' créée. La question s\'affiche en bas de l\'onglet Séance, dès le jour de la réunion.'); rafraichirReglages(); }
+      rendre();
+    }).catch(function (err) { if (configLab) configLab.message('error', 'Ajout impossible : seuls les propriétaires du document peuvent créer une table. (' + ((err && err.message) || err) + ')'); });
+  }
+  function blocReglageAvis() {
+    return '<h2 class="fr-h5">Question de fin de réunion</h2><p class="fr-text--sm">« Cette réunion a-t-elle été utile pour vous ? » : une réponse en un clic en bas de l\'onglet Séance, puis la moyenne d\'une réunion à l\'autre de la même instance. La table <code>' + T_AVIS + '</code> garde la réunion et la note, sans nom. L\'historique de Grist peut montrer à un propriétaire qui a répondu : la question le dit.</p>' +
+      (!DEMO && avisPrets() ? '<p class="fr-text--sm">En place. Pour l\'arrêter, supprimez la table <code>' + T_AVIS + '</code> dans Grist.</p>' : '<button type="button" class="fr-btn fr-btn--sm fr-btn--secondary" data-rn-avis>Ajouter la question</button>');
   }
 
   function nomsPersonnes() {
@@ -1077,7 +1149,7 @@
     var h = navigation('actions') + '<h1 class="fr-h3">Suivi des actions</h1>' + blocAlerte() +
       '<div class="rn-filtres">' + select('f-resp', 'Responsable', etat.filtreResponsable, Object.keys(responsables).sort(), 'data-filtre="responsable"', 'Tout le monde') +
       select('f-inst', 'Instance', etat.filtreInstance, instances, 'data-filtre="instance"', 'Toutes les instances') + '</div>' +
-      '<ul class="rn-chiffres">' + groupes.map(function (g) { return '<li><span class="rn-chiffres__n">' + g[1].length + '</span> ' + g[0].toLowerCase() + '</li>'; }).join('') + '</ul>';
+      window.NavLab.chiffres(groupes.map(function (g, i) { return { n: g[1].length, lib: g[0].toLowerCase(), etat: i === 0 && g[1].length ? 'rouge' : '' }; }));
     if (!ouvertes.length) h += '<p>Aucune action ouverte.</p>';
     groupes.forEach(function (g) { if (g[1].length) h += '<h2 class="fr-h5 fr-mt-3w">' + g[0] + ' <span class="rn-compte">(' + g[1].length + ')</span></h2>' + tableauActions(g[1], true); });
     return h;
@@ -1200,6 +1272,8 @@
       if (bf && !bf.disabled) { bf.disabled = true; var cl = document.getElementById('rn-lien-proposition'); actionFormulaireProposition(bf.getAttribute('data-rn-formulaire') === 'creer' ? 'creer' : 'lien', cl ? cl.value : ''); return; }
       var bp = e.target.closest('button[data-rn-participatif]');
       if (bp) { bp.disabled = true; installerParticipatif(bp.getAttribute('data-rn-participatif') === 'publics'); return; }
+      var ba = e.target.closest('button[data-rn-avis]');
+      if (ba) { ba.disabled = !DEMO; creerAvis(); return; }
       var b = e.target.closest('button[data-cp]'); if (!b) return;
       if (b.getAttribute('data-cp') === 'ajouter') ajouterChampPerso();
       else { brouillonReglages.champsPerso = (brouillonReglages.champsPerso || []).filter(function (x) { return x.id !== b.getAttribute('data-id'); }); if (configLab) configLab.modifie(true); redessinerReglages(); }
@@ -1239,7 +1313,7 @@
   }
   // Sous-onglets des réglages.
   function reglagesOrdre() { return '<div class="cl-panneau">' + blocParticipatif() + '</div>'; }
-  function reglagesFiche() { return '<div class="cl-panneau">' + blocChampsPerso() + '</div>'; }
+  function reglagesFiche() { return '<div class="cl-panneau">' + blocReglageAvis() + blocChampsPerso() + '</div>'; }
   function reglagesListes() {
     var b = brouillonReglages; b.listes = b.listes || {};
     var h = '<div class="cl-panneau"><h2 class="fr-h5">Listes de valeurs</h2><p class="fr-text--sm">Une valeur par ligne. Les listes de choix des colonnes Grist sont mises à jour à l\'enregistrement. La première étape d\'une réunion est celle des réunions nouvelles.</p>';
@@ -1258,6 +1332,7 @@
     ['Personnes', 'annuaire (outil de référence), suivi de projets', 'noms proposés à la saisie, en lecture seule'],
     ['Projets', 'suivi de projets (outil de référence)', 'rattacher une réunion à un projet, en lecture seule'],
     ['Actions', 'suivi de projets (outil de référence)', 'facultative : une action décidée dans une réunion rattachée à un projet peut être reportée dans son plan d\'action (colonne Action_projet ajoutée au premier report)'],
+    [T_AVIS, 'tableaux de bord (lecture)', 'facultative : utilité ressentie, une note par réponse, sans nom'],
     ['Signalements', 'management visuel (outil de référence)', 'facultative, en lecture seule : un signalement escaladé peut être proposé à l\'ordre du jour']];
   // Pas de restriction de suppression des réunions : le suivi de projets crée et supprime aussi des lignes de Reunions (rendez-vous).
   var REGLES_ACCES = [{ table: 'Points', cols: 'Propose_par,Propose_le', formule: 'user.Access != OWNER', droits: '-U',
@@ -1294,6 +1369,11 @@
         effet: 'seuls les propriétaires retirent une proposition reçue par formulaire' });
       r.push({ table: T_PUBLICS, cols: '*', formule: 'not user.IsLoggedIn', droits: '-R', memo: 'Les propositions reçues par formulaire ne sont pas lisibles sans compte.',
         effet: 'les propositions reçues par formulaire (et les noms déclarés) ne sont pas lisibles sans compte (document public)' });
+    }
+    if (!DEMO && data[T_AVIS] && aColonne(T_AVIS, 'Note')) {
+      r.push({ table: T_AVIS, cols: 'Reunion', formule: NP, droits: '-U', memo: 'Une réponse ne change pas de réunion.', effet: 'une réponse sur l\'utilité ne change pas de réunion' });
+      r.push({ table: T_AVIS, cols: '*', formule: NP, droits: '-D', memo: 'Seuls les propriétaires suppriment une réponse sur l\'utilité.', effet: 'seuls les propriétaires suppriment une réponse sur l\'utilité' });
+      r.push({ table: T_AVIS, cols: '*', formule: 'not user.IsLoggedIn', droits: '-R', memo: 'Les réponses sur l\'utilité ne sont pas lisibles sans compte.', effet: 'les réponses sur l\'utilité ne sont pas lisibles sans compte (document public)' });
     }
     return r;
   }
@@ -1372,7 +1452,7 @@
           texte: 'Page publique en lecture seule : prochaines réunions, instances, ordre du jour, puis compte rendu une fois la réunion à la dernière étape (« Compte rendu diffusé »). Une réunion « En préparation » n\'est jamais publiée.',
           champs: [{ type: 'case', libelle: 'Afficher les participants et les excusés', aide: 'Désactivé par défaut : ce sont des noms de personnes.', valeur: !!(brouillonReglages.publication && brouillonReglages.publication.participants) },
             { libelle: 'Lien du questionnaire de proposition de points (facultatif)', aide: 'Questionnaire grist-questionnaire branché sur la table ' + T_PUBLICS + ' (jamais sur Points). Chaque réunion en préparation propose alors « Copier le lien de proposition », avec la réunion déjà choisie : {reunion} est remplacé par son numéro, sinon pre_Reunion est ajouté au lien.',
-              exemple: 'https://lab17bis.github.io/grist-questionnaire/v1/formulaire.html?grist=…&pre_Reunion={reunion}', valeur: (brouillonReglages.publication && brouillonReglages.publication.lienProposition) || '' }],
+              exemple: 'https://lab17bis.github.io/grist-questionnaire/v2/formulaire.html?grist=…&pre_Reunion={reunion}', valeur: (brouillonReglages.publication && brouillonReglages.publication.lienProposition) || '' }],
           construire: function (l) { return window.GristPublic ? window.GristPublic.lien(location.href.split('#')[0].split('?')[0].replace(/[^\/]*$/, 'public.html'), { doc: l }) : null; },
           surChangement: function (l, champs) { brouillonReglages.publication = { lienDoc: l, participants: !!(champs && champs[0] && champs[0].valeur), lienProposition: String((champs && champs[1] && champs[1].valeur) || '').trim() }; }
         } },
@@ -1498,7 +1578,7 @@
     });
   }
   // --- Formulaire de proposition (sans compte Grist) : formulaire Grist publié sur Propositions_publiques + questionnaire ---
-  var URL_QUESTIONNAIRE = 'https://lab17bis.github.io/grist-questionnaire/v1/';
+  var URL_QUESTIONNAIRE = 'https://lab17bis.github.io/grist-questionnaire/v2/';
   var fp = { message: null, etapeLien: false };
   function idAleatoire() { return Math.random().toString(36).slice(2, 10); }
   function configQuestionnaireProposition(lienGrist) {
@@ -1802,6 +1882,7 @@
       return;
     }
     if (a === 'arreter-chrono') { etat.chrono = null; rendre(); return; }
+    if (el.hasAttribute('data-avis')) { var av = el.getAttribute('data-avis').split(':'); donnerAvis(num(av[0]), num(av[1])); return; }
     if (a === 'creer-presences') { el.disabled = true; creerPresences(); return; }
     if (a === 'tous-presents') { el.disabled = true; tousPresents(num(el.getAttribute('data-reunion'))); return; }
     if (a === 'enregistrer-reglages') { enregistrerReglages(); return; }
@@ -1865,6 +1946,7 @@
       var rid = num(el.getAttribute('data-confirmer-reunion'));
       var acts = [];
       ['Decisions', T_ACTIONS, 'Points'].forEach(function (t) { data[t].forEach(function (l) { if (num(l.Reunion) === rid) acts.push(['RemoveRecord', t, l.id]); }); });
+      (data[T_AVIS] || []).forEach(function (l) { if (num(l.Reunion) === rid) acts.push(['RemoveRecord', T_AVIS, l.id]); });
       acts.push(['RemoveRecord', 'Reunions', rid]);
       etat.suppression = null;
       executer(acts, 'Réunion supprimée.', function () { location.hash = '#/'; });
