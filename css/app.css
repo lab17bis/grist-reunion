@@ -7,7 +7,6 @@ body { background: var(--background-default-grey); color: var(--text-default-gre
 .rn-evitement { position: absolute; left: -999px; }
 .rn-evitement:focus { left: 1rem; top: .5rem; z-index: 10; background: var(--background-default-grey); }
 
-.rn-nav { margin-bottom: 1rem; }
 .rn-titre-ligne { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; }
 .rn-titre-ligne h1 { margin-bottom: .25rem; }
 .rn-meta { color: var(--text-mention-grey); font-size: .875rem; margin-bottom: .5rem; }
@@ -17,7 +16,6 @@ body { background: var(--background-default-grey); color: var(--text-default-gre
 .rn-badges { display: flex; flex-wrap: wrap; gap: .375rem; margin: 0; padding: 0; list-style: none; }
 .rn-badges li { margin: 0; padding: 0; }
 .rn-statut .fr-select-group { margin: 0; min-width: 14rem; }
-.rn-onglets { margin-bottom: 1.5rem; border-bottom: 1px solid var(--border-default-grey); }
 
 .rn-filtres { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 18rem)); gap: 1rem; margin-bottom: 1.5rem; }
 .rn-filtres .fr-select-group { margin: 0; }
@@ -95,7 +93,6 @@ body { background: var(--background-default-grey); color: var(--text-default-gre
   .rn-cr { border: 0; padding: 0; max-width: none; }
   #rn-app { padding: 0; }
 }
-.rn-nav__config { margin-left: auto; }
 #rn-coque #rn-app { padding-left: 0; padding-right: 0; }
 
 /* Champs supplémentaires des réunions (réglages) */

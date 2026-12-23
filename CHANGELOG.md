@@ -4,6 +4,9 @@ Les adresses `/v1/` ne changent pas : chaque version ajoute ou corrige, sans ret
 
 
 ## En essai (adresse sans numéro, pas encore dans v1)
+
+- Navigation principale et onglets du DSFR, sur une seule ligne, y compris sur téléphone ; les onglets s'utilisent avec les flèches du clavier et commencent sur la même ligne gauche que le titre.
+- Éditeur : la barre et ses rubriques suivent le DSFR (navigation principale, puis onglets posés sur le panneau) ; « Enregistrer » est centré dans sa ligne ; sur un écran étroit, la navigation passe dessous et défile.
 - Téléphone : la page d'une réunion tient dans l'écran ; les boutons d'un point passent sous son titre.
 - Suivi des actions : mêmes largeurs de colonnes d'un tableau à l'autre, la réunion d'origine n'est plus coupée.
 - Supprimer une décision ou une ligne de la séance demande une confirmation.

@@ -319,10 +319,9 @@
 
   function navigation(active) {
     var liens = [['#/', 'Réunions', 'accueil'], ['#/actions', 'Suivi des actions', 'actions']];
-    return '<nav class="rn-nav" aria-label="Navigation de l\'outil"><ul class="fr-btns-group fr-btns-group--inline-sm fr-btns-group--sm">' +
-      liens.map(function (l) {
-        return '<li><a class="fr-btn ' + (l[2] === active ? '' : 'fr-btn--secondary') + '" href="' + l[0] + '"' + (l[2] === active ? ' aria-current="page"' : '') + '>' + l[1] + '</a></li>';
-      }).join('') + '<li class="rn-nav__config"><a class="fr-btn fr-btn--tertiary" href="#/reglages">Configurer</a></li></ul></nav>';
+    return window.NavLab.nav(liens.map(function (l) {
+      return { libelle: l[1], href: l[0], actif: l[2] === active };
+    }), { libelle: 'Navigation des réunions', classe: 'rn-nav' });
   }
 
   // Bandeau du document de démonstration, puis l'alerte en cours.
@@ -545,21 +544,16 @@
     var r = idx.Reunions[id];
     if (!r) return navigation('') + '<div class="fr-alert fr-alert--error"><p>Réunion introuvable. <a href="#/">Retour à la liste</a></p></div>';
     var statut = r.Statut || L.statutsReunion[0];
+    var liens = ONGLETS.filter(function (o) { return o[0] !== 'emargement' || !(window.GristPublic && window.GristPublic.actif); }).map(function (o) {
+      return { libelle: o[1], href: '#/reunion/' + id + '/' + o[0], actif: o[0] === onglet };
+    });
     var h = navigation('') + '<div class="rn-titre-ligne rn-ecran"><div><h1 class="fr-h3">' + esc(r.Titre || 'Réunion sans titre') + '</h1>' +
       '<p class="rn-meta">' + esc(dateTexte(r.Date, true)) + (r.Heure ? ' à ' + esc(r.Heure) : '') + (r.Lieu ? ' · ' + esc(r.Lieu) : '') + '</p>' +
       '<ul class="rn-badges"><li>' + badge(statut, COULEUR_STATUT[statut]) + '</li>' + (r.Instance ? '<li>' + badge(r.Instance) + '</li>' : '') + '</ul></div>' +
       '<div class="rn-statut">' + select('r-statut', 'Étape', statut, L.statutsReunion, 'data-statut="' + r.id + '"') + '</div></div>' +
-      '<nav class="rn-onglets rn-ecran" aria-label="Sections de la réunion"><ul class="fr-btns-group fr-btns-group--inline-sm fr-btns-group--sm">' +
-      ONGLETS.filter(function (o) { return o[0] !== 'emargement' || !(window.GristPublic && window.GristPublic.actif); }).map(function (o) {
-        var actif = o[0] === onglet;
-        return '<li><a class="fr-btn ' + (actif ? '' : 'fr-btn--tertiary') + '" href="#/reunion/' + id + '/' + o[0] + '"' + (actif ? ' aria-current="page"' : '') + '>' + o[1] + '</a></li>';
-      }).join('') + '</ul></nav>' + '<div class="rn-ecran">' + blocAlerte() + '</div>';
-    if (onglet === 'seance') h += ongletSeance(r);
-    else if (onglet === 'cr') h += ongletCompteRendu(r);
-    else if (onglet === 'emargement') h += ongletEmargement(r);
-    else if (onglet === 'infos') h += ongletInfos(r);
-    else h += ongletOrdre(r);
-    return h;
+      window.NavLab.onglets(liens, { libelle: 'Sections de la réunion', id: 'rn-o', classe: 'rn-onglets rn-ecran' });
+    var contenu = onglet === 'seance' ? ongletSeance(r) : onglet === 'cr' ? ongletCompteRendu(r) : onglet === 'emargement' ? ongletEmargement(r) : onglet === 'infos' ? ongletInfos(r) : ongletOrdre(r);
+    return h + window.NavLab.panneau('rn-o', liens, '<div class="rn-ecran">' + blocAlerte() + '</div>' + contenu);
   }
 
   // --- Ordre du jour ---------------------------------------------------------

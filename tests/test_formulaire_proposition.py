@@ -23,8 +23,8 @@ with sync_playwright() as p:
     m = {'tables': {'Table1': {'colonnes': {'A': {'type': 'Text'}}, 'lignes': []}}, 'table': 'Table1', 'utilisateur': {'email': 'agent@exemple.fr', 'nom': 'Agent Test'}}
     pg, f = ouvrir(b, m, erreurs)
     f.locator('[data-installer=exemple]').click(); f.locator('.rn-cartes').first.wait_for()
-    f.locator('.cl-barre .cl-onglets label', has_text='Réglages').click()
-    f.locator('.cl-sous label', has_text='Ordre du jour').click()
+    f.locator('.cl-onglets button', has_text='Réglages').click()
+    f.locator('.cl-sous button', has_text='Ordre du jour').click()
     f.locator('[data-rn-formulaire=creer]').wait_for()
     verifier('sans table : un seul bouton « Créer la table et le formulaire »', f.locator('[data-rn-formulaire=creer]').count() == 1 and f.locator('[data-rn-participatif=publics]').count() == 0)
     verifier('plus de consigne manuelle « Collez son lien dans Publication »', 'Collez son lien dans Publication' not in f.locator('body').inner_text())

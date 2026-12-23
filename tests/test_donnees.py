@@ -36,8 +36,8 @@ with sync_playwright() as p:
     doc['Reunions']['colonnes']['Projet'] = {'type': 'Ref:Projets'}
     pg, f = ouvrir(b, dict(m, tables=doc), erreurs)
     pg.wait_for_timeout(1500)
-    f.locator('.cl-barre .cl-onglets label', has_text='Réglages').click()
-    f.locator('.cl-barre .cl-sous', has_text='Données').get_by_text('Données').click()
+    f.locator('.cl-onglets button', has_text='Réglages').click()
+    f.locator('.cl-sous', has_text='Données').get_by_text('Données').click()
     pg.wait_for_timeout(800)
     x = f.locator('body').inner_text()
     verifier('données : tables partagées listées', 'Tables partagées avec d' in x and 'Actions_reunion' in x)

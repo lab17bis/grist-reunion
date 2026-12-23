@@ -45,8 +45,8 @@ with sync_playwright() as p:
     # --- Réglages : ajout d'un champ, création de la colonne à l'enregistrement
     pg, f = ouvrir(b, m, erreurs)
     f.locator('[data-installer=exemple]').click(); f.locator('.rn-cartes').first.wait_for()
-    f.locator('.cl-barre .cl-onglets label', has_text='Réglages').click()
-    f.locator('.cl-sous label', has_text='Fiche réunion').click()
+    f.locator('.cl-onglets button', has_text='Réglages').click()
+    f.locator('.cl-sous button', has_text='Fiche réunion').click()
     f.locator('#nc-label').wait_for()
     f.locator('#nc-label').fill('Budget estimé'); f.locator('#nc-type').select_option('nombre')
     f.get_by_role('button', name='Ajouter ce champ').click()
