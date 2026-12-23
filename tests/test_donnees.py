@@ -7,8 +7,9 @@ ok = ko = 0
 def verifier(nom, cond):
     global ok, ko
     print(('OK   ' if cond else 'ÉCHEC ') + nom); ok += bool(cond); ko += (not cond)
-ACL = {'_grist_ACLResources': {'colonnes': {'tableId': {'type': 'Text'}, 'colIds': {'type': 'Text'}}, 'lignes': []},
-       '_grist_ACLRules': {'colonnes': {c: {'type': 'Any'} for c in ['resource', 'aclFormula', 'permissionsText', 'rulePos', 'memo', 'userAttributes']}, 'lignes': []}}
+# Comme dans tout document Grist, une règle par défaut existe (table vide = personne non propriétaire).
+ACL = {'_grist_ACLResources': {'colonnes': {'tableId': {'type': 'Text'}, 'colIds': {'type': 'Text'}}, 'lignes': [{'id': 1, 'tableId': '', 'colIds': ''}]},
+       '_grist_ACLRules': {'colonnes': {c: {'type': 'Any'} for c in ['resource', 'aclFormula', 'permissionsText', 'rulePos', 'memo', 'userAttributes']}, 'lignes': [{'id': 1, 'resource': 1, 'aclFormula': '', 'permissionsText': '', 'memo': ''}]}}
 def ouvrir(b, mock, erreurs):
     pg = b.new_page(viewport={'width': 1280, 'height': 900})
     pg.on('pageerror', lambda e: erreurs.append(str(e)))

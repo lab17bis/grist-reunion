@@ -5,6 +5,8 @@ Les adresses `/v1/` ne changent pas : chaque version ajoute ou corrige, sans ret
 
 ## En essai (adresse sans numéro, pas encore dans v1)
 
+- Les personnes qui ne sont pas propriétaires ne voient plus d'avertissement à tort (document à mettre à jour, colonnes manquantes, règles à installer) : Grist leur masque ces informations, le widget ne peut pas conclure.
+- Tableau plus large que l'écran : il défile aussi au clavier dans Safari.
 - Registre des décisions de toutes les réunions, avec recherche, filtres et export.
 - Liste des réunions : recherche (sans tenir compte des accents) et filtre par période.
 - Un champ obligatoire vide ou mal rempli est signalé sous le champ, et le curseur s'y place.

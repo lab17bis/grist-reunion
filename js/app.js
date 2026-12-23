@@ -910,7 +910,7 @@
         var retard = a.Echeance && a.Echeance < auj && actionOuverte(a);
         var r = idx.Reunions[num(a.Reunion)];
         return '<tr><td>' + esc(a.Intitule) + celluleReport(a) + '</td><td>' + esc(a.Responsable) + '</td><td>' + esc(dateTexte(a.Echeance)) + (retard ? ' ' + badge('En retard', 'error') : '') + '</td>' +
-          '<td><label class="fr-sr-only" for="ea-' + a.id + '">État de « ' + esc(a.Intitule) + ' »</label><select class="fr-select fr-select--sm rn-select-etat" id="ea-' + a.id + '" data-etat-action="' + a.id + '">' +
+          '<td><label class="fr-sr-only" for="ea-' + a.id + '">État de « ' + esc(a.Intitule) + ' »</label><select class="fr-select rn-select-etat" id="ea-' + a.id + '" data-etat-action="' + a.id + '">' +
           L.etatsAction.map(function (e) { return '<option' + ((a.Etat || L.etatsAction[0]) === e ? ' selected' : '') + '>' + esc(e) + '</option>'; }).join('') + '</select></td>' +
           (avecOrigine ? '<td>' + (r ? '<a href="#/reunion/' + r.id + '/cr">' + esc(r.Titre) + '</a> <span class="rn-meta">' + esc(dateTexte(r.Date)) + '</span>' : '') + '</td>' : '') + '</tr>';
       }).join('') + '</tbody></table></div></div></div></div>';
@@ -1662,6 +1662,8 @@
   // La colonne des réglages n'en fait pas partie : elle est créée au premier enregistrement.
   function colonnesManquantes() {
     if (DEMO || !meta.tables.length) return [];
+    // Colonnes que la personne n'a pas le droit de lire : Grist en masque le nom, on ne peut pas dire ce qui manque.
+    if ((meta.colonnes || []).some(function (c) { return !c.colId; })) return [];
     var sch = schema(), absentes = tablesManquantes(), r = [];
     TABLES.forEach(function (t) {
       if (absentes.indexOf(t) >= 0) return;
