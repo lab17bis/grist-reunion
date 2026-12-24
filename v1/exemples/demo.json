@@ -60,6 +60,51 @@
    "Excuses": "",
    "Objectif": "Valider le calendrier de déploiement.",
    "Statut": "En préparation"
+  },
+  {
+   "id": 5,
+   "Titre": "Réunion d'équipe hebdomadaire",
+   "Instance": "Réunion d'équipe",
+   "Date": "J-21",
+   "Heure": "09:30",
+   "Duree_prevue": 60,
+   "Lieu": "Salle 2.14",
+   "Animation": "Camille Exemple",
+   "Secretariat": "Dominique Martin",
+   "Participants": "Camille Exemple, Dominique Martin, Alex Dupont, Sacha Bernard, Lou Petit",
+   "Excuses": "",
+   "Objectif": "Préparer le calendrier du trimestre.",
+   "Statut": "Compte rendu diffusé"
+  },
+  {
+   "id": 6,
+   "Titre": "Réunion d'équipe hebdomadaire",
+   "Instance": "Réunion d'équipe",
+   "Date": "J-28",
+   "Heure": "09:30",
+   "Duree_prevue": 60,
+   "Lieu": "Salle 2.14",
+   "Animation": "Camille Exemple",
+   "Secretariat": "Dominique Martin",
+   "Participants": "Camille Exemple, Dominique Martin, Alex Dupont, Sacha Bernard, Lou Petit",
+   "Excuses": "",
+   "Objectif": "Répartir les dossiers.",
+   "Statut": "Compte rendu diffusé"
+  },
+  {
+   "id": 7,
+   "Titre": "Réunion d'équipe hebdomadaire",
+   "Instance": "Réunion d'équipe",
+   "Date": "J-42",
+   "Heure": "09:30",
+   "Duree_prevue": 60,
+   "Lieu": "Salle 2.14",
+   "Animation": "Camille Exemple",
+   "Secretariat": "Dominique Martin",
+   "Participants": "Camille Exemple, Dominique Martin, Alex Dupont, Sacha Bernard, Lou Petit",
+   "Excuses": "",
+   "Objectif": "Faire le bilan du mois.",
+   "Statut": "Compte rendu diffusé"
   }
  ],
  "Points": [
@@ -363,6 +408,98 @@
    "Reunion": 1,
    "Personne": 4,
    "Presence": "Excusé"
+  }
+ ],
+ "Avis_reunion": [
+  {
+   "id": 1,
+   "Reunion": 7,
+   "Note": 2
+  },
+  {
+   "id": 2,
+   "Reunion": 7,
+   "Note": 3
+  },
+  {
+   "id": 3,
+   "Reunion": 7,
+   "Note": 3
+  },
+  {
+   "id": 4,
+   "Reunion": 7,
+   "Note": 4
+  },
+  {
+   "id": 5,
+   "Reunion": 6,
+   "Note": 3
+  },
+  {
+   "id": 6,
+   "Reunion": 6,
+   "Note": 3
+  },
+  {
+   "id": 7,
+   "Reunion": 6,
+   "Note": 4
+  },
+  {
+   "id": 8,
+   "Reunion": 5,
+   "Note": 2
+  },
+  {
+   "id": 9,
+   "Reunion": 5,
+   "Note": 3
+  },
+  {
+   "id": 10,
+   "Reunion": 5,
+   "Note": 3
+  },
+  {
+   "id": 11,
+   "Reunion": 1,
+   "Note": 4
+  },
+  {
+   "id": 12,
+   "Reunion": 1,
+   "Note": 4
+  },
+  {
+   "id": 13,
+   "Reunion": 1,
+   "Note": 3
+  },
+  {
+   "id": 14,
+   "Reunion": 1,
+   "Note": 4
+  },
+  {
+   "id": 15,
+   "Reunion": 2,
+   "Note": 4
+  },
+  {
+   "id": 16,
+   "Reunion": 2,
+   "Note": 5
+  },
+  {
+   "id": 17,
+   "Reunion": 2,
+   "Note": 4
+  },
+  {
+   "id": 18,
+   "Reunion": 2,
+   "Note": 4
   }
  ]
 }
